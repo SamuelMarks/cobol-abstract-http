@@ -1,0 +1,422 @@
+# @file .github/workflows/release.yml
+# @brief Multi-OS and Multi-Architecture Release Pipeline triggered on v* tags.
+#        Executes the full PyPI pre-commit quality gate, compiles native OS+arch
+#        SDK libraries (static + shared) and standalone GnuCOBOL CLI binaries
+#        across Linux (x86_64, arm64), macOS (arm64, x86_64), and Windows
+#        (x86_64, arm64), verifies CTest suites, computes SHA-256 digests, and
+#        publishes release assets to GitHub Releases.
+
+name: Release OS+Arch Binaries
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag name (e.g. v0.1.0) for manual workflow dispatch"
+        required: false
+        type: string
+        default: "v0.1.0"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # ============================================================================
+  # Stage 1: Pre-Release Quality Gate (Full .pre-commit-config.yaml Suite)
+  # ============================================================================
+  pre-release-checks:
+    name: "Pre-Release Gate (All Pre-Commit Hooks)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout cobol-abstract-http
+        uses: actions/checkout@v4
+        with:
+          path: cobol-abstract-http
+
+      - name: Checkout upstream c-abstract-http
+        uses: actions/checkout@v4
+        with:
+          repository: SamuelMarks/c-abstract-http
+          path: c-abstract-http
+
+      - name: Checkout upstream cdd-c
+        uses: actions/checkout@v4
+        with:
+          repository: SamuelMarks/cdd-c
+          path: cdd-c
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache PyPI pre-commit environments
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-release-${{ runner.os }}-${{ hashFiles('cobol-abstract-http/.pre-commit-config.yaml') }}
+          restore-keys: |
+            pre-commit-release-${{ runner.os }}-
+
+      - name: Install native toolchains & PyPI pre-commit dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build gnucobol doxygen shellcheck libcurl4-openssl-dev
+          python3 -m pip install --upgrade pip pre-commit libclang coverage clang-format ruff yamllint shellcheck-py
+
+      - name: Build upstream cdd-c FFI generator
+        run: |
+          set -euo pipefail
+          cmake -S cdd-c -B cdd-c/build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF \
+            -DC_CDD_BUILD_TESTS=OFF \
+            -DCDD_DEPS=FETCHCONTENT
+          cmake --build cdd-c/build --parallel 4
+          CDD_EXE="$(find cdd-c/build -type f -name 'cdd-c' -perm -111 | head -n 1)"
+          test -n "${CDD_EXE}"
+          mkdir -p cdd-c/bin
+          rm -f cdd-c/bin/cdd-c
+          cp "${CDD_EXE}" cdd-c/bin/cdd-c
+          chmod +x cdd-c/bin/cdd-c
+
+      - name: Run complete PyPI pre-commit suite
+        working-directory: cobol-abstract-http
+        run: |
+          set -euo pipefail
+          pre-commit run --all-files --verbose --show-diff-on-failure
+          git diff --exit-code
+
+  # ============================================================================
+  # Stage 2: Build, Test & Package Native OS + Arch Binaries & SDK Libraries
+  # ============================================================================
+  build-release:
+    name: "Build Release (${{ matrix.os_name }}-${{ matrix.arch }})"
+    needs:
+      - pre-release-checks
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os_name: linux
+            arch: x86_64
+            runner: ubuntu-24.04
+            archive_ext: tar.gz
+            bin_ext: ""
+            msystem: ""
+            msys_pkg_prefix: ""
+
+          - os_name: linux
+            arch: arm64
+            runner: ubuntu-24.04-arm
+            archive_ext: tar.gz
+            bin_ext: ""
+            msystem: ""
+            msys_pkg_prefix: ""
+
+          - os_name: macos
+            arch: arm64
+            runner: macos-latest
+            archive_ext: tar.gz
+            bin_ext: ""
+            msystem: ""
+            msys_pkg_prefix: ""
+
+          - os_name: macos
+            arch: x86_64
+            runner: macos-15-intel
+            archive_ext: tar.gz
+            bin_ext: ""
+            msystem: ""
+            msys_pkg_prefix: ""
+
+          - os_name: windows
+            arch: x86_64
+            runner: windows-latest
+            archive_ext: zip
+            bin_ext: ".exe"
+            msystem: UCRT64
+            msys_pkg_prefix: mingw-w64-ucrt-x86_64
+
+          - os_name: windows
+            arch: arm64
+            runner: windows-11-arm
+            archive_ext: zip
+            bin_ext: ".exe"
+            msystem: CLANGARM64
+            msys_pkg_prefix: mingw-w64-clang-aarch64
+
+    steps:
+      - name: Checkout cobol-abstract-http
+        uses: actions/checkout@v4
+        with:
+          path: cobol-abstract-http
+
+      - name: Checkout upstream c-abstract-http
+        uses: actions/checkout@v4
+        with:
+          repository: SamuelMarks/c-abstract-http
+          path: c-abstract-http
+
+      - name: Checkout upstream cdd-c (Windows LLP64 ABI regeneration)
+        if: runner.os == 'Windows'
+        uses: actions/checkout@v4
+        with:
+          repository: SamuelMarks/cdd-c
+          path: cdd-c
+
+      - name: Resolve release tag version
+        id: meta
+        run: |
+          set -euo pipefail
+          if [[ "${GITHUB_REF:-}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+          elif [[ -n "${{ inputs.tag }}" ]]; then
+            TAG="${{ inputs.tag }}"
+          else
+            TAG="v0.1.0"
+          fi
+          echo "tag=${TAG}" >> "${GITHUB_OUTPUT}"
+          echo "Resolved release tag: ${TAG}"
+
+      - name: Install Linux build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build gnucobol libcurl4-openssl-dev python3
+
+      - name: Install macOS build dependencies
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          set -euo pipefail
+          brew list cmake >/dev/null 2>&1 || brew install cmake
+          brew list ninja >/dev/null 2>&1 || brew install ninja
+          brew list gnucobol >/dev/null 2>&1 || brew install gnucobol
+
+      - name: Set up MSYS2 (${{ matrix.msystem }}) on Windows
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: ${{ matrix.msystem }}
+          update: true
+          install: >-
+            ${{ matrix.msys_pkg_prefix }}-cc
+            ${{ matrix.msys_pkg_prefix }}-gnucobol
+            ${{ matrix.msys_pkg_prefix }}-cmake
+            ${{ matrix.msys_pkg_prefix }}-ninja
+            ${{ matrix.msys_pkg_prefix }}-curl
+            ${{ matrix.msys_pkg_prefix }}-python
+            zip
+
+      - name: Build, verify CTest, and package Unix release archive (${{ matrix.os_name }}-${{ matrix.arch }})
+        if: runner.os != 'Windows'
+        working-directory: cobol-abstract-http
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          OS_NAME: ${{ matrix.os_name }}
+          ARCH_NAME: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          cmake -G Ninja -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCOBOL_ABSTRACT_HTTP_BUILD_TESTING=ON \
+            -DCOBOL_ABSTRACT_HTTP_BUILD_CLI_TOOLS=ON \
+            -DCOBOL_ABSTRACT_HTTP_STRICT_LINT=ON
+          cmake --build build --parallel 4
+          ctest --test-dir build --output-on-failure --parallel 4
+
+          PKG_NAME="cobol-abstract-http-${TAG}-${OS_NAME}-${ARCH_NAME}"
+          STAGE_DIR="dist/${PKG_NAME}"
+          mkdir -p "${STAGE_DIR}"
+          cmake --install build --prefix "${STAGE_DIR}"
+
+          if [ -f build/c-abstract-http/libc-abstract-http.a ]; then
+            cp build/c-abstract-http/libc-abstract-http.a "${STAGE_DIR}/lib/"
+          fi
+          find build/_deps -type f -name '*.a' -exec cp {} "${STAGE_DIR}/lib/" \; 2>/dev/null || true
+
+          for doc_file in LICENSE-APACHE LICENSE-MIT README.md ARCHITECTURE.md DIALECTS.md USAGE.md; do
+            if [ -f "${doc_file}" ]; then
+              cp "${doc_file}" "${STAGE_DIR}/"
+            fi
+          done
+
+          "${STAGE_DIR}/bin/cah-doc-check"
+          "${STAGE_DIR}/bin/cah-type-check"
+          "${STAGE_DIR}/bin/cah-lint"
+
+          mkdir -p dist/out
+          ARCHIVE="cobol-abstract-http-${TAG}-${OS_NAME}-${ARCH_NAME}.tar.gz"
+          tar -C dist -czf "dist/out/${ARCHIVE}" "${PKG_NAME}"
+
+          for cli_bin in cah-doc-check cah-type-check cah-lint cah-inst cah-cov-check; do
+            if [ -f "${STAGE_DIR}/bin/${cli_bin}" ]; then
+              OUT_BIN="${cli_bin}-${OS_NAME}-${ARCH_NAME}"
+              cp "${STAGE_DIR}/bin/${cli_bin}" "dist/out/${OUT_BIN}"
+              chmod 0755 "dist/out/${OUT_BIN}"
+            fi
+          done
+
+          (
+            cd dist/out
+            for asset in *; do
+              [ -f "${asset}" ] || continue
+              if command -v sha256sum >/dev/null 2>&1; then
+                sha256sum "${asset}" > "${asset}.sha256"
+              else
+                shasum -a 256 "${asset}" > "${asset}.sha256"
+              fi
+            done
+          )
+          ls -lh dist/out/
+
+      - name: Build, verify CTest, and package Windows release archive (${{ matrix.os_name }}-${{ matrix.arch }})
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        working-directory: cobol-abstract-http
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+          OS_NAME: ${{ matrix.os_name }}
+          ARCH_NAME: ${{ matrix.arch }}
+        run: |
+          set -euo pipefail
+          cmake -G Ninja -S ../cdd-c -B ../cdd-c/build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF \
+            -DC_CDD_BUILD_TESTS=OFF \
+            -DCDD_DEPS=FETCHCONTENT
+          cmake --build ../cdd-c/build --parallel 4
+          CDD_EXE="$(find ../cdd-c/build -type f -name 'cdd-c.exe' | head -n 1)"
+          test -n "${CDD_EXE}"
+          CDD_C_BIN="${CDD_EXE}" bash scripts/regen-ffi.sh
+
+          cmake -G Ninja -S . -B build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCOBOL_ABSTRACT_HTTP_BUILD_TESTING=ON \
+            -DCOBOL_ABSTRACT_HTTP_BUILD_CLI_TOOLS=ON \
+            -DCOBOL_ABSTRACT_HTTP_STRICT_LINT=ON
+          cmake --build build --parallel 4
+          PATH="${PWD}/build/bin:${PATH}" ctest --test-dir build --output-on-failure --parallel 4
+
+          PKG_NAME="cobol-abstract-http-${TAG}-${OS_NAME}-${ARCH_NAME}"
+          STAGE_DIR="dist/${PKG_NAME}"
+          mkdir -p "${STAGE_DIR}"
+          cmake --install build --prefix "${STAGE_DIR}"
+
+          if [ -f build/c-abstract-http/libc-abstract-http.a ]; then
+            cp build/c-abstract-http/libc-abstract-http.a "${STAGE_DIR}/lib/"
+          fi
+          find build/_deps -type f -name '*.a' -exec cp {} "${STAGE_DIR}/lib/" \; 2>/dev/null || true
+
+          for doc_file in LICENSE-APACHE LICENSE-MIT README.md ARCHITECTURE.md DIALECTS.md USAGE.md; do
+            if [ -f "${doc_file}" ]; then
+              cp "${doc_file}" "${STAGE_DIR}/"
+            fi
+          done
+
+          "${STAGE_DIR}/bin/cah-doc-check.exe"
+          "${STAGE_DIR}/bin/cah-type-check.exe"
+          "${STAGE_DIR}/bin/cah-lint.exe"
+
+          mkdir -p dist/out
+          ARCHIVE="cobol-abstract-http-${TAG}-${OS_NAME}-${ARCH_NAME}.zip"
+          (
+            cd dist
+            zip -rq "out/${ARCHIVE}" "${PKG_NAME}"
+          )
+
+          for cli_bin in cah-doc-check cah-type-check cah-lint cah-inst cah-cov-check; do
+            if [ -f "${STAGE_DIR}/bin/${cli_bin}.exe" ]; then
+              cp "${STAGE_DIR}/bin/${cli_bin}.exe" "dist/out/${cli_bin}-${OS_NAME}-${ARCH_NAME}.exe"
+            fi
+          done
+
+          (
+            cd dist/out
+            for asset in *; do
+              [ -f "${asset}" ] || continue
+              sha256sum "${asset}" > "${asset}.sha256"
+            done
+          )
+          ls -lh dist/out/
+
+      - name: Upload OS+arch release artifacts (${{ matrix.os_name }}-${{ matrix.arch }})
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.os_name }}-${{ matrix.arch }}
+          path: cobol-abstract-http/dist/out/*
+          if-no-files-found: error
+          retention-days: 14
+
+  # ============================================================================
+  # Stage 3: Consolidate SHA-256 Digests & Publish GitHub Release on v* Tags
+  # ============================================================================
+  publish-release:
+    name: "Publish GitHub Release"
+    needs:
+      - build-release
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Download all OS+arch release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          path: release-assets
+          merge-multiple: true
+
+      - name: Verify checksums & generate consolidated SHA256SUMS.txt
+        run: |
+          set -euo pipefail
+          cd release-assets
+          sha256sum -c ./*.sha256
+          rm -f SHA256SUMS.txt
+          for asset in *; do
+            case "${asset}" in
+              *.sha256|SHA256SUMS.txt) continue ;;
+            esac
+            if [ -f "${asset}" ]; then
+              sha256sum "${asset}" >> SHA256SUMS.txt
+            fi
+          done
+          sort -k2 -o SHA256SUMS.txt SHA256SUMS.txt
+          echo "=== Consolidated SHA256SUMS.txt ==="
+          cat SHA256SUMS.txt
+
+      - name: Publish OS+arch archives & binaries to GitHub Releases
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ github.ref_name }}
+          name: "cobol-abstract-http ${{ github.ref_name }}"
+          generate_release_notes: true
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          fail_on_unmatched_files: true
+          files: |
+            release-assets/cobol-abstract-http-*
+            release-assets/cah-*
+            release-assets/*.sha256
+            release-assets/SHA256SUMS.txt

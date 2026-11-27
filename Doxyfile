@@ -1,0 +1,50 @@
+# @file Doxyfile
+# @brief Strict 100% C89 documentation coverage configuration for
+#        cobol-abstract-http (WARN_AS_ERROR = YES, WARN_NO_PARAMDOC = YES).
+
+PROJECT_NAME           = "cobol-abstract-http"
+PROJECT_NUMBER         = "0.1.0"
+PROJECT_BRIEF          = "Multi-Standard (COBOL-60..COBOL-2023) FFI & SDK for c-abstract-http"
+OUTPUT_DIRECTORY       = docs
+CREATE_SUBDIRS         = NO
+ALLOW_UNICODE_NAMES    = YES
+OUTPUT_LANGUAGE        = English
+OPTIMIZE_OUTPUT_FOR_C  = YES
+
+EXTRACT_ALL            = NO
+EXTRACT_PRIVATE        = YES
+EXTRACT_STATIC         = YES
+EXTRACT_LOCAL_CLASSES  = YES
+
+QUIET                  = YES
+WARNINGS               = YES
+WARN_IF_UNDOCUMENTED   = YES
+WARN_IF_DOC_ERROR      = YES
+WARN_IF_INCOMPLETE_DOC = YES
+WARN_NO_PARAMDOC       = YES
+WARN_AS_ERROR          = YES
+
+INPUT                  = include/cah_ffi_umbrella.h \
+                         include/cah_cobol_bridge.h \
+                         include/cah_tool_io.h \
+                         src/ffi/cah_cobol_registry.c \
+                         src/ffi/cah_cobol_bridge.c \
+                         src/ffi/cah_cobol_callbacks.c \
+                         src/ffi/cah_cobol_comm60.c \
+                         tools/cah_tool_io.c \
+                         generated/c_abstract_http_cobol_shim.h \
+                         generated/c_abstract_http_cobol_shim.c
+
+FILE_PATTERNS          = *.h *.c
+RECURSIVE              = NO
+ENABLE_PREPROCESSING   = YES
+MACRO_EXPANSION        = YES
+EXPAND_ONLY_PREDEF     = YES
+PREDEFINED             = NO_DISCARD= \
+                         C_ABSTRACT_HTTP_API= \
+                         COBOL_ABSTRACT_HTTP_TEST_OOM=1
+
+GENERATE_HTML          = NO
+GENERATE_LATEX         = NO
+GENERATE_XML           = YES
+XML_OUTPUT             = xml

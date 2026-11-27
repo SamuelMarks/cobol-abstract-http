@@ -1,0 +1,539 @@
+# @file .github/workflows/ci.yml
+# @brief Extensive Continuous Integration pipeline executing every PyPI and local
+#        pre-commit hook individually, across a multi-OS/CPU/compiler/transport
+#        matrix, under ASan+UBSan+Valgrind, and as a full .pre-commit-config.yaml
+#        end-to-end suite.
+
+name: CI & Pre-Commit Suite
+
+on:
+  push:
+    branches:
+      - main
+      - master
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+      - master
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  # ============================================================================
+  # 1. PyPI File Hygiene, Line Endings, Schemas, ShellCheck & Yamllint
+  # ============================================================================
+  hook-hygiene:
+    name: "Hook [1/7]: PyPI Hygiene & Schemas"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout cobol-abstract-http
+        uses: actions/checkout@v4
+        with:
+          path: cobol-abstract-http
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache PyPI pre-commit environments
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-hygiene-${{ runner.os }}-${{ hashFiles('cobol-abstract-http/.pre-commit-config.yaml') }}
+          restore-keys: |
+            pre-commit-hygiene-${{ runner.os }}-
+
+      - name: Install PyPI pre-commit and actionlint
+        run: |
+          set -euo pipefail
+          python3 -m pip install --upgrade pip pre-commit yamllint shellcheck-py
+          act_dir="${RUNNER_TEMP}/actionlint-bin"
+          mkdir -p "${act_dir}"
+          act_url="https://raw.githubusercontent.com/rhysd/actionlint/main/scripts/download-actionlint.bash"
+          bash <(curl -fsSL "${act_url}") latest "${act_dir}"
+          echo "${act_dir}" >> "${GITHUB_PATH}"
+
+      - name: Lint GitHub Actions workflows with actionlint
+        working-directory: cobol-abstract-http
+        run: actionlint -color
+
+      - name: Execute PyPI pre-commit-hooks, shellcheck & yamllint hooks
+        working-directory: cobol-abstract-http
+        run: |
+          set -euo pipefail
+          for hook_id in \
+            check-merge-conflict \
+            check-case-conflict \
+            check-symlinks \
+            destroyed-symlinks \
+            check-yaml \
+            check-json \
+            check-toml \
+            check-executables-have-shebangs \
+            check-shebang-scripts-are-executable \
+            mixed-line-ending \
+            end-of-file-fixer \
+            trailing-whitespace \
+            detect-private-key \
+            shellcheck \
+            yamllint; do
+            echo "=== Running pre-commit hook: ${hook_id} ==="
+            pre-commit run "${hook_id}" --all-files --verbose --show-diff-on-failure
+          done
+          git diff --exit-code
+
+  # ============================================================================
+  # 2. Code Formatting Hooks (PyPI clang-format, PyPI ruff, 10-Dialect COBOL)
+  # ============================================================================
+  hook-format:
+    name: "Hook [2/7]: Code Formatting (C89, COBOL, Python, Docs)"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: Checkout cobol-abstract-http
+        uses: actions/checkout@v4
+        with:
+          path: cobol-abstract-http
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache PyPI pre-commit environments
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-fmt-${{ runner.os }}-${{ hashFiles('cobol-abstract-http/.pre-commit-config.yaml') }}
+          restore-keys: |
+            pre-commit-fmt-${{ runner.os }}-
+
+      - name: Install PyPI pre-commit, clang-format, and ruff wheels
+        run: python3 -m pip install --upgrade pip pre-commit clang-format ruff
+
+      - name: Execute PyPI clang-format, ruff, format-fix, and format-check hooks
+        working-directory: cobol-abstract-http
+        run: |
+          set -euo pipefail
+          for hook_id in clang-format ruff ruff-format format-fix format-check; do
+            echo "=== Running pre-commit hook: ${hook_id} ==="
+            pre-commit run "${hook_id}" --all-files --verbose --show-diff-on-failure
+          done
+          make fmt-check
+          git diff --exit-code
+
+  # ============================================================================
+  # 3. Deterministic cdd-c FFI Regeneration & Dual Fixed/Free Copybook Syntax
+  # ============================================================================
+  hook-ffi-regen:
+    name: "Hook [3/7]: Deterministic cdd-c FFI & Copybook Syntax"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout cobol-abstract-http
+        uses: actions/checkout@v4
+        with:
+          path: cobol-abstract-http
+
+      - name: Checkout upstream c-abstract-http
+        uses: actions/checkout@v4
+        with:
+          repository: SamuelMarks/c-abstract-http
+          path: c-abstract-http
+
+      - name: Checkout upstream cdd-c
+        uses: actions/checkout@v4
+        with:
+          repository: SamuelMarks/cdd-c
+          path: cdd-c
+
+      - name: Set up Python 3.12 and install GnuCOBOL & CMake
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install native build dependencies and PyPI pre-commit
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends build-essential cmake ninja-build gnucobol
+          python3 -m pip install --upgrade pip pre-commit clang-format
+
+      - name: Build upstream cdd-c FFI generator CLI
+        run: |
+          set -euo pipefail
+          cmake -S cdd-c -B cdd-c/build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF \
+            -DC_CDD_BUILD_TESTS=OFF \
+            -DCDD_DEPS=FETCHCONTENT
+          cmake --build cdd-c/build --parallel 4
+          CDD_EXE="$(find cdd-c/build -type f -name 'cdd-c' -perm -111 | head -n 1)"
+          test -n "${CDD_EXE}"
+          mkdir -p cdd-c/bin
+          rm -f cdd-c/bin/cdd-c
+          cp "${CDD_EXE}" cdd-c/bin/cdd-c
+          chmod +x cdd-c/bin/cdd-c
+
+      - name: Execute cobc-copybook-syntax & regen-ffi-check hooks
+        working-directory: cobol-abstract-http
+        run: |
+          set -euo pipefail
+          pre-commit run cobc-copybook-syntax --all-files --verbose --show-diff-on-failure
+          pre-commit run regen-ffi-check --all-files --verbose --show-diff-on-failure
+          git diff --exit-code generated/
+
+  # ============================================================================
+  # 4. Static Analysis, Strong Typing & 100% C89 / COBOL / Python Doc Coverage
+  # ============================================================================
+  hook-lint-docs-types:
+    name: "Hook [4/7]: Static Analysis, Strong Types & 100% Docs"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout cobol-abstract-http
+        uses: actions/checkout@v4
+        with:
+          path: cobol-abstract-http
+
+      - name: Checkout upstream c-abstract-http
+        uses: actions/checkout@v4
+        with:
+          repository: SamuelMarks/c-abstract-http
+          path: c-abstract-http
+
+      - name: Checkout upstream cdd-c
+        uses: actions/checkout@v4
+        with:
+          repository: SamuelMarks/cdd-c
+          path: cdd-c
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install GnuCOBOL, Doxygen, Cppcheck, libcurl & PyPI packages
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build gnucobol doxygen cppcheck shellcheck libcurl4-openssl-dev
+          python3 -m pip install --upgrade pip pre-commit libclang clang-format ruff
+
+      - name: Execute build and lint pre-commit hooks (100% C89/COBOL/Python docs & strong types)
+        working-directory: cobol-abstract-http
+        run: |
+          set -euo pipefail
+          pre-commit run build --all-files --verbose --show-diff-on-failure
+          pre-commit run lint --all-files --verbose --show-diff-on-failure
+
+      - name: Run strict ISO C89 Cppcheck static analysis
+        working-directory: cobol-abstract-http
+        run: |
+          set -euo pipefail
+          cppcheck --enable=warning,portability --std=c89 --error-exitcode=1 \
+            --inline-suppr --suppress=missingIncludeSystem --suppress=unusedFunction \
+            -I include -I generated -I ../c-abstract-http/include \
+            src/ffi tools/cah_tool_io.c
+
+  # ============================================================================
+  # 5. Cross-Platform OS + Arch + Compiler + Transport Build & Test Matrix
+  # ============================================================================
+  hook-build-and-test:
+    name: "Hook [5/7]: Build & Test (${{ matrix.name }})"
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Linux x86_64 | GCC | Default Transport
+            os: ubuntu-24.04
+            cc: gcc
+            extra_cmake: ""
+          - name: Linux x86_64 | Clang | Raw Sockets
+            os: ubuntu-24.04
+            cc: clang
+            extra_cmake: "-DC_ABSTRACT_HTTP_USE_RAW_SOCKETS=ON"
+          - name: Linux arm64 | GCC | Default Transport
+            os: ubuntu-24.04-arm
+            cc: gcc
+            extra_cmake: ""
+          - name: Linux arm64 | Clang | Raw Sockets
+            os: ubuntu-24.04-arm
+            cc: clang
+            extra_cmake: "-DC_ABSTRACT_HTTP_USE_RAW_SOCKETS=ON"
+          - name: macOS arm64 | AppleClang | Default Transport
+            os: macos-latest
+            cc: clang
+            extra_cmake: ""
+          - name: macOS arm64 | GCC | Raw Sockets
+            os: macos-latest
+            cc: gcc-brew
+            extra_cmake: "-DC_ABSTRACT_HTTP_USE_RAW_SOCKETS=ON"
+          - name: macOS x86_64 | AppleClang | Default Transport
+            os: macos-15-intel
+            cc: clang
+            extra_cmake: ""
+          - name: Windows x86_64 | MSYS2 UCRT64 GCC + GnuCOBOL
+            os: windows-latest
+            cc: gcc
+            extra_cmake: ""
+    steps:
+      - name: Checkout cobol-abstract-http
+        uses: actions/checkout@v4
+        with:
+          path: cobol-abstract-http
+
+      - name: Checkout upstream c-abstract-http
+        uses: actions/checkout@v4
+        with:
+          repository: SamuelMarks/c-abstract-http
+          path: c-abstract-http
+
+      - name: Checkout upstream cdd-c (Windows LLP64 ABI regeneration)
+        if: runner.os == 'Windows'
+        uses: actions/checkout@v4
+        with:
+          repository: SamuelMarks/cdd-c
+          path: cdd-c
+
+      - name: Install Linux toolchain & GnuCOBOL
+        if: runner.os == 'Linux'
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build gcc clang gnucobol libcurl4-openssl-dev python3
+
+      - name: Install macOS toolchain & GnuCOBOL
+        if: runner.os == 'macOS'
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: |
+          set -euo pipefail
+          brew list cmake >/dev/null 2>&1 || brew install cmake
+          brew list gnucobol >/dev/null 2>&1 || brew install gnucobol
+          if [ "${{ matrix.cc }}" = "gcc-brew" ]; then
+            brew list gcc >/dev/null 2>&1 || brew install gcc
+          fi
+
+      - name: Install Windows MSYS2 UCRT64 toolchain & GnuCOBOL
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          update: true
+          install: >-
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-gnucobol
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-curl
+            mingw-w64-ucrt-x86_64-python
+
+      - name: Build, test, and verify install tree (Linux & macOS)
+        if: runner.os != 'Windows'
+        working-directory: cobol-abstract-http
+        run: |
+          set -euo pipefail
+          C_COMPILER="${{ matrix.cc }}"
+          if [ "${C_COMPILER}" = "gcc-brew" ]; then
+            BREW_PFX="$(brew --prefix)"
+            C_COMPILER="$(find "${BREW_PFX}/bin" -maxdepth 1 -name 'gcc-[1-9]*' | sort -V | tail -n 1)"
+          fi
+          cmake -S . -B build \
+            -DCMAKE_C_COMPILER="${C_COMPILER}" \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCOBOL_ABSTRACT_HTTP_BUILD_TESTING=ON \
+            -DCOBOL_ABSTRACT_HTTP_BUILD_CLI_TOOLS=ON \
+            -DCOBOL_ABSTRACT_HTTP_STRICT_LINT=ON \
+            ${{ matrix.extra_cmake }}
+          cmake --build build --parallel 4
+          ctest --test-dir build --output-on-failure --parallel 4
+          cmake --install build --prefix stage
+          ./stage/bin/cah-doc-check
+          ./stage/bin/cah-type-check
+          ./stage/bin/cah-lint
+
+      - name: Regenerate LLP64 ABI, build, test, and verify install tree (Windows MSYS2 UCRT64)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        working-directory: cobol-abstract-http
+        run: |
+          set -euo pipefail
+          cmake -G Ninja -S ../cdd-c -B ../cdd-c/build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF \
+            -DC_CDD_BUILD_TESTS=OFF \
+            -DCDD_DEPS=FETCHCONTENT
+          cmake --build ../cdd-c/build --parallel 4
+          CDD_EXE="$(find ../cdd-c/build -type f -name 'cdd-c.exe' | head -n 1)"
+          test -n "${CDD_EXE}"
+          CDD_C_BIN="${CDD_EXE}" bash scripts/regen-ffi.sh
+
+          cmake -G Ninja -S . -B build \
+            -DCMAKE_C_COMPILER=gcc \
+            -DCMAKE_BUILD_TYPE=RelWithDebInfo \
+            -DCOBOL_ABSTRACT_HTTP_BUILD_TESTING=ON \
+            -DCOBOL_ABSTRACT_HTTP_BUILD_CLI_TOOLS=ON \
+            -DCOBOL_ABSTRACT_HTTP_STRICT_LINT=ON
+          cmake --build build --parallel 4
+          PATH="${PWD}/build/bin:${PATH}" ctest --test-dir build --output-on-failure --parallel 4
+          cmake --install build --prefix stage
+          ./stage/bin/cah-doc-check.exe
+          ./stage/bin/cah-type-check.exe
+          ./stage/bin/cah-lint.exe
+
+  # ============================================================================
+  # 6. Memory Sanitizers (ASan + UBSan + Valgrind) & 100% Python Coverage Gate
+  # ============================================================================
+  hook-sanitizers-and-pycov:
+    name: "Hook [6/7]: ASan + UBSan + Valgrind & 100% Python Coverage"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Checkout cobol-abstract-http
+        uses: actions/checkout@v4
+        with:
+          path: cobol-abstract-http
+
+      - name: Checkout upstream c-abstract-http
+        uses: actions/checkout@v4
+        with:
+          repository: SamuelMarks/c-abstract-http
+          path: c-abstract-http
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install GnuCOBOL, Valgrind & Python coverage
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build gcc gnucobol valgrind libcurl4-openssl-dev
+          python3 -m pip install --upgrade pip coverage
+
+      - name: Enforce 100% line & branch coverage on Python pre-commit scripts
+        working-directory: cobol-abstract-http
+        run: |
+          set -euo pipefail
+          python3 -m coverage run --branch --source=scripts \
+            -m unittest discover -s tests/python -p "test_*.py"
+          python3 -m coverage report \
+            --include="*/scripts/format-code.py,*/scripts/check-py-quality.py,*/scripts/run-hooks.py,scripts/format-code.py,scripts/check-py-quality.py,scripts/run-hooks.py" \
+            --fail-under=100 --show-missing
+
+      - name: Build & execute C89 FFI bridge suite under ASan + UBSan
+        working-directory: cobol-abstract-http
+        env:
+          ASAN_OPTIONS: detect_leaks=0:halt_on_error=1:allow_user_segv_handler=1
+          UBSAN_OPTIONS: print_stacktrace=1:halt_on_error=1
+        run: |
+          set -euo pipefail
+          cmake -S . -B build-asan \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCOBOL_ABSTRACT_HTTP_BUILD_TESTING=ON \
+            -DCOBOL_ABSTRACT_HTTP_ENABLE_ASAN=ON
+          cmake --build build-asan --parallel 4 --target test_cah_bridge
+          ctest --test-dir build-asan -R c89_bridge_suite --output-on-failure
+
+      - name: Build & execute C89 FFI bridge suite under Valgrind Memcheck
+        working-directory: cobol-abstract-http
+        run: |
+          set -euo pipefail
+          cmake -S . -B build-valgrind \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCOBOL_ABSTRACT_HTTP_BUILD_TESTING=ON
+          cmake --build build-valgrind --parallel 4 --target test_cah_bridge
+          valgrind --leak-check=full --show-leak-kinds=definite,possible --error-exitcode=1 \
+            ./build-valgrind/bin/test_cah_bridge
+
+  # ============================================================================
+  # 7. Complete .pre-commit-config.yaml End-to-End Execution
+  # ============================================================================
+  pre-commit-all:
+    name: "Hook [7/7]: Full .pre-commit-config.yaml Suite"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - name: Checkout cobol-abstract-http
+        uses: actions/checkout@v4
+        with:
+          path: cobol-abstract-http
+
+      - name: Checkout upstream c-abstract-http
+        uses: actions/checkout@v4
+        with:
+          repository: SamuelMarks/c-abstract-http
+          path: c-abstract-http
+
+      - name: Checkout upstream cdd-c
+        uses: actions/checkout@v4
+        with:
+          repository: SamuelMarks/cdd-c
+          path: cdd-c
+
+      - name: Set up Python 3.12
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Cache PyPI pre-commit environments
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/pre-commit
+          key: pre-commit-full-${{ runner.os }}-${{ hashFiles('cobol-abstract-http/.pre-commit-config.yaml') }}
+          restore-keys: |
+            pre-commit-full-${{ runner.os }}-
+
+      - name: Install native toolchains & PyPI pre-commit dependencies
+        run: |
+          set -euo pipefail
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential cmake ninja-build gnucobol doxygen shellcheck libcurl4-openssl-dev
+          python3 -m pip install --upgrade pip pre-commit libclang coverage clang-format ruff yamllint shellcheck-py
+
+      - name: Build upstream cdd-c FFI generator for live regen-ffi-check
+        run: |
+          set -euo pipefail
+          cmake -S cdd-c -B cdd-c/build \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=OFF \
+            -DC_CDD_BUILD_TESTS=OFF \
+            -DCDD_DEPS=FETCHCONTENT
+          cmake --build cdd-c/build --parallel 4
+          CDD_EXE="$(find cdd-c/build -type f -name 'cdd-c' -perm -111 | head -n 1)"
+          test -n "${CDD_EXE}"
+          mkdir -p cdd-c/bin
+          rm -f cdd-c/bin/cdd-c
+          cp "${CDD_EXE}" cdd-c/bin/cdd-c
+          chmod +x cdd-c/bin/cdd-c
+
+      - name: Run all pre-commit hooks across all repository files
+        working-directory: cobol-abstract-http
+        run: pre-commit run --all-files --verbose --show-diff-on-failure
+
+      - name: Verify working tree is completely clean
+        working-directory: cobol-abstract-http
+        run: git diff --exit-code

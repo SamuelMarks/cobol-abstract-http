@@ -1,0 +1,188 @@
+# @file .pre-commit-config.yaml
+# @brief Extensive PyPI and cross-platform pre-commit hooks for cobol-abstract-http.
+#        Covers repository hygiene, code formatting (C89, 10-dialect COBOL, Python,
+#        Shell, YAML, JSON, Makefile, Markdown), FFI bindings drift, strict CMake
+#        build, 100% C89/COBOL/Python doc coverage, strong-typing & zero-panic lints,
+#        and full CTest + 100% Python coverage test execution.
+
+minimum_pre_commit_version: '3.2.0'
+default_install_hook_types:
+  - pre-commit
+default_stages:
+  - pre-commit
+fail_fast: false
+
+repos:
+  # ----------------------------------------------------------------------------
+  # 1. PyPI Standard File Hygiene, Line Endings, Shebang & Schema Hooks
+  # ----------------------------------------------------------------------------
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v5.0.0
+    hooks:
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-symlinks
+      - id: destroyed-symlinks
+      - id: check-yaml
+      - id: check-json
+      - id: check-toml
+      - id: check-executables-have-shebangs
+      - id: check-shebang-scripts-are-executable
+      - id: mixed-line-ending
+        args: ['--fix=lf']
+      - id: end-of-file-fixer
+        exclude: ^generated/
+      - id: trailing-whitespace
+        args: ['--markdown-linebreak-ext=md']
+        exclude: ^generated/
+      - id: detect-private-key
+
+  # ----------------------------------------------------------------------------
+  # 2. PyPI C89 Code Formatting Hook (clang-format wheel)
+  # ----------------------------------------------------------------------------
+  - repo: https://github.com/pre-commit/mirrors-clang-format
+    rev: v19.1.7
+    hooks:
+      - id: clang-format
+        name: Check & format ISO C89 sources (PyPI clang-format)
+        args: ['--style=file']
+        types_or: [c, c++]
+
+  # ----------------------------------------------------------------------------
+  # 3. PyPI Python Linter & Formatter Hooks (ruff wheel)
+  # ----------------------------------------------------------------------------
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.9.10
+    hooks:
+      - id: ruff
+        name: Lint Python scripts & docstrings (PyPI ruff)
+        args: ['--select=E,F,W,I,B,UP,D', '--ignore=E501,D203,D213,D105,D107']
+      - id: ruff-format
+        name: Check & format Python scripts (PyPI ruff-format)
+        args: ['--check']
+
+  # ----------------------------------------------------------------------------
+  # 4. PyPI Shell Script Static Analysis Hook (shellcheck-py wheel)
+  # ----------------------------------------------------------------------------
+  - repo: https://github.com/shellcheck-py/shellcheck-py
+    rev: v0.10.0.1
+    hooks:
+      - id: shellcheck
+        name: Lint POSIX shell scripts (PyPI shellcheck-py)
+        args: ['--severity=warning']
+
+  # ----------------------------------------------------------------------------
+  # 5. PyPI YAML Workflow & Config Linter Hook (yamllint package)
+  # ----------------------------------------------------------------------------
+  - repo: https://github.com/adrienverge/yamllint
+    rev: v1.35.1
+    hooks:
+      - id: yamllint
+        name: Lint GitHub Actions & pre-commit YAML (PyPI yamllint)
+        args:
+          - '-d'
+          - '{extends: default, rules: {document-start: disable, line-length: disable, truthy: {check-keys: false}}}'
+
+  # ----------------------------------------------------------------------------
+  # 6. Project Formatting, Build, Static Analysis, Doc/Type & Test Hooks
+  # ----------------------------------------------------------------------------
+  - repo: local
+    hooks:
+      - id: format-fix
+        name: Auto-format C89, 10-dialect COBOL, CMake, Makefile & docs
+        description: Formats all repository text files in-place via scripts/format-code.py --fix.
+        entry: python3 scripts/format-code.py --fix
+        language: system
+        pass_filenames: false
+        always_run: true
+        require_serial: true
+
+      - id: format-check
+        name: Verify canonical code formatting & COBOL column limits
+        description: Verifies UTF-8, LF line endings, C89 clang-format, and 72/100-col COBOL bounds.
+        entry: python3 scripts/format-code.py --check
+        language: system
+        pass_filenames: false
+        always_run: true
+        require_serial: true
+
+      - id: cobc-copybook-syntax
+        name: Verify Fixed & Free GnuCOBOL copybook syntax (-Werror)
+        description: Compiles c_abstract_http.cpy and cobol-abstract-http.cpy in Fixed & Free modes.
+        entry: python3 scripts/run-hooks.py cobc-syntax
+        language: system
+        pass_filenames: false
+        always_run: true
+        require_serial: true
+
+      - id: regen-ffi-check
+        name: Verify deterministic cdd-c FFI copybooks & C89 shims
+        description: Ensures generated/ matches upstream c-abstract-http headers with zero git diff.
+        entry: python3 scripts/run-hooks.py regen-ffi-check
+        language: system
+        pass_filenames: false
+        always_run: true
+        require_serial: true
+
+      - id: build
+        name: Build static/shared libraries, CLI tools & tests (-Werror)
+        description: Builds C89 bridge, 10-dialect COBOL SDK, CLI verifiers, and CTest targets.
+        entry: python3 scripts/run-hooks.py build
+        language: system
+        pass_filenames: false
+        always_run: true
+        require_serial: true
+
+      - id: lint
+        name: Run 100% C89/COBOL/Python doc, strong-type & zero-panic lints
+        description: Runs libclang enum-return check, Doxygen, cah-doc-check, cah-type-check, and cah-lint.
+        entry: python3 scripts/run-hooks.py lint
+        language: system
+        pass_filenames: false
+        always_run: true
+        require_serial: true
+
+      - id: doc-check
+        name: Verify 100% C89, COBOL & Python documentation coverage
+        description: Audits arg, function, class, file, and module doc coverage at 100.00%.
+        entry: python3 scripts/run-hooks.py doc-check
+        language: system
+        pass_filenames: false
+        always_run: true
+        require_serial: true
+
+      - id: type-check
+        name: Verify COBOL handle tags, strong typedefs & CAH-ERROR
+        description: Runs cah-type-check across all SDK, copybook, and dialect modules.
+        entry: python3 scripts/run-hooks.py type-check
+        language: system
+        pass_filenames: false
+        always_run: true
+        require_serial: true
+
+      - id: test
+        name: Run CTest suites & 100% Python branch-coverage tests
+        description: Executes C89, ABI, COBOL, and 100%-coverage Python script unit test suites.
+        entry: python3 scripts/run-hooks.py test
+        language: system
+        pass_filenames: false
+        always_run: true
+        require_serial: true
+
+      - id: coverage
+        name: Enforce 100.00% C89 & COBOL function, line & branch coverage
+        description: Runs scripts/run-coverage.sh enforcing 100.00% test coverage across C89 and COBOL.
+        entry: python3 scripts/run-hooks.py coverage
+        language: system
+        pass_filenames: false
+        always_run: true
+        require_serial: true
+
+      - id: shields
+        name: Update & verify live 100.00% README coverage shields
+        description: Recomputes live doc and test coverage badges in README.md.
+        entry: python3 scripts/run-hooks.py shields
+        language: system
+        pass_filenames: false
+        always_run: true
+        require_serial: true

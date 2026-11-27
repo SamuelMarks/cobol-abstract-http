@@ -1,0 +1,235 @@
+>>SOURCE FORMAT IS FREE
+*> @file TD2002.cbl
+*> @brief ISO/IEC 1989:2002 (COBOL-2002) live conformance suite
+*>        verifying Free format, IS TYPEDEF STRONG, FUNCTION-ID UDFs
+*>        (CAH-IS-OK, CAH-STATUS-CLASS), PROGRAM-POINTER, & CAHOOCLI.
+*> @module TD2002
+IDENTIFICATION DIVISION.
+PROGRAM-ID. TD2002.
+ENVIRONMENT DIVISION.
+CONFIGURATION SECTION.
+REPOSITORY.
+    FUNCTION CAH-IS-OK
+    FUNCTION CAH-STATUS-CLASS.
+DATA DIVISION.
+WORKING-STORAGE SECTION.
+COPY "cobol-abstract-http.cpy".
+COPY "cah2002-typedefs.cpy".
+*> @record WS-STRONG-CLI Strongly-typed ISO-2002 client handle instance.
+01 WS-STRONG-CLI USAGE CAH-CLIENT-T.
+*> @record WS-STRONG-ERR Strongly-typed ISO-2002 error instance.
+01 WS-STRONG-ERR USAGE CAH-ERROR-T.
+*> @record WS-PORT Bound loopback TCP port.
+    01 WS-PORT PIC S9(9) COMP-5 VALUE 0.
+*> @record WS-RC C helper return status.
+    01 WS-RC PIC S9(9) COMP-5 VALUE 0.
+*> @record WS-METH OO method selector (1=New, 2=Get, 3=Dispose, 99=Bad).
+    01 WS-METH PIC S9(9) COMP-5 VALUE 1.
+*> @record WS-STATUS HTTP status code output.
+    01 WS-STATUS PIC S9(9) COMP-5 VALUE 0.
+*> @record WS-CLS-VAL Computed status class from UDF.
+    01 WS-CLS-VAL PIC S9(9) COMP-5 VALUE 0.
+*> @record WS-OK-VAL Computed boolean from CAH-IS-OK UDF.
+    01 WS-OK-VAL PIC S9(9) COMP-5 VALUE 0.
+*> @record WS-SFX-LEN Endpoint suffix length.
+    01 WS-SFX-LEN PIC 9(9) COMP-5 VALUE 3.
+*> @record WS-FAILS Accumulated failure count.
+    01 WS-FAILS PIC 9(9) COMP-5 VALUE 0.
+*> @record WS-HTTP-BASE Base http:// URL.
+    01 WS-HTTP-BASE PIC X(64) VALUE SPACES.
+*> @record WS-WS-BASE Base ws:// URL.
+    01 WS-WS-BASE PIC X(64) VALUE SPACES.
+*> @record WS-SFX Endpoint suffix ('/ok').
+    01 WS-SFX PIC X(16) VALUE "/ok".
+*> @record WS-UDESC URL buffer descriptor.
+01 WS-UDESC.
+*> @field WS-UTAG Magic tag.
+    05 WS-UTAG PIC X(8) VALUE "CAHBUF01".
+*> @field WS-ULEN Active URL length.
+    05 WS-ULEN PIC 9(9) COMP-5 VALUE 0.
+*> @field WS-UCAP URL buffer capacity.
+    05 WS-UCAP PIC 9(9) COMP-5 VALUE 256.
+*> @field WS-UTRM Trim mode.
+    05 WS-UTRM PIC 9(4) COMP-5 VALUE 1.
+*> @field WS-UPAD Pad.
+    05 WS-UPAD PIC 9(4) COMP-5 VALUE 0.
+*> @record WS-BDESC Body buffer descriptor.
+01 WS-BDESC.
+*> @field WS-BTAG Magic tag.
+    05 WS-BTAG PIC X(8) VALUE "CAHBUF01".
+*> @field WS-BLEN Body length.
+    05 WS-BLEN PIC 9(9) COMP-5 VALUE 0.
+*> @field WS-BCAP Body capacity.
+    05 WS-BCAP PIC 9(9) COMP-5 VALUE 1024.
+*> @field WS-BTRM Trim mode.
+    05 WS-BTRM PIC 9(4) COMP-5 VALUE 1.
+*> @field WS-BPAD Pad.
+    05 WS-BPAD PIC 9(4) COMP-5 VALUE 0.
+*> @record WS-TMP-LEN 01-level URL length scratch slot.
+01 WS-TMP-LEN PIC 9(9) COMP-5 VALUE 0.
+*> @record WS-URL-BUF Target URL buffer.
+01 WS-URL-BUF PIC X(1024) VALUE SPACES.
+*> @record WS-BODY-BUF Response body buffer.
+01 WS-BODY-BUF PIC X(8192) VALUE SPACES.
+*> @subprogram TD2002 Execute ISO COBOL-2002 UDF, OO, & TYPEDEF suite.
+*> @return Returns 0 when all assertions pass, else 1.
+*> @errors Sets RETURN-CODE = 1 on any failure.
+PROCEDURE DIVISION.
+*> @paragraph MAIN-ENTRY Test UDFs, TYPEDEF STRONG, & CAHOOCLI branches.
+MAIN-ENTRY.
+    CALL "cah_mock_cob_start" USING BY REFERENCE WS-PORT
+        BY REFERENCE WS-HTTP-BASE BY REFERENCE WS-WS-BASE
+        RETURNING WS-RC
+    END-CALL
+
+    SET CAH2002-CB-PROGPTR TO ENTRY "TD2002"
+    IF NOT CAH2002-CB-TAG-VALID OR CAH2002-CB-PROGPTR = NULL
+        ADD 1 TO WS-FAILS
+        END-ADD
+    END-IF
+
+    MOVE CAH-CLIENT-HDL TO WS-STRONG-CLI
+    MOVE CAH-ERROR TO WS-STRONG-ERR
+    IF WS-STRONG-CLI(1:8) NOT = "CAHCLI01"
+        OR WS-STRONG-ERR(1:8) NOT = "CAHERR01"
+        ADD 1 TO WS-FAILS
+        END-ADD
+    END-IF
+
+    MOVE FUNCTION CAH-IS-OK(CAH-ERROR) TO WS-OK-VAL
+    IF WS-OK-VAL NOT = 1
+        ADD 1 TO WS-FAILS
+        END-ADD
+    END-IF
+    MOVE -1 TO CAH-ERR-CODE
+    MOVE FUNCTION CAH-IS-OK(CAH-ERROR) TO WS-OK-VAL
+    IF WS-OK-VAL NOT = 0
+        ADD 1 TO WS-FAILS
+        END-ADD
+    END-IF
+    MOVE 0 TO CAH-ERR-CODE
+
+    MOVE 200 TO WS-STATUS
+    MOVE FUNCTION CAH-STATUS-CLASS(WS-STATUS) TO WS-CLS-VAL
+    IF WS-CLS-VAL NOT = 2
+        ADD 1 TO WS-FAILS
+        END-ADD
+    END-IF
+    MOVE 99 TO WS-STATUS
+    MOVE FUNCTION CAH-STATUS-CLASS(WS-STATUS) TO WS-CLS-VAL
+    IF WS-CLS-VAL NOT = 0
+        ADD 1 TO WS-FAILS
+        END-ADD
+    END-IF
+    MOVE 700 TO WS-STATUS
+    MOVE FUNCTION CAH-STATUS-CLASS(WS-STATUS) TO WS-CLS-VAL
+    IF WS-CLS-VAL NOT = 0
+        ADD 1 TO WS-FAILS
+        END-ADD
+    END-IF
+
+    MOVE 99 TO WS-METH
+    CALL "CAHOOCLI" USING WS-METH CAH-CLIENT-HDL WS-UDESC WS-URL-BUF
+        WS-BDESC WS-BODY-BUF WS-STATUS CAH-ERROR
+    END-CALL
+    IF CAH-OK
+        ADD 1 TO WS-FAILS
+        END-ADD
+    END-IF
+
+    CALL "cah_bridge_set_alloc_fail_countdown" USING BY VALUE 1
+        RETURNING WS-RC
+    END-CALL
+    MOVE 1 TO WS-METH
+    CALL "CAHOOCLI" USING WS-METH CAH-CLIENT-HDL WS-UDESC WS-URL-BUF
+        WS-BDESC WS-BODY-BUF WS-STATUS CAH-ERROR
+    END-CALL
+    CALL "cah_bridge_set_alloc_fail_countdown" USING BY VALUE 0
+        RETURNING WS-RC
+    END-CALL
+    IF CAH-OK
+        ADD 1 TO WS-FAILS
+        END-ADD
+    END-IF
+
+    CALL "CAHOOCLI" USING WS-METH CAH-CLIENT-HDL WS-UDESC WS-URL-BUF
+        WS-BDESC WS-BODY-BUF WS-STATUS CAH-ERROR
+    END-CALL
+    IF NOT CAH-OK
+        ADD 1 TO WS-FAILS
+        END-ADD
+    END-IF
+
+    CALL "cah_mock_cob_url" USING BY REFERENCE WS-SFX
+        BY VALUE WS-SFX-LEN BY REFERENCE WS-URL-BUF
+        BY REFERENCE WS-TMP-LEN RETURNING WS-RC
+    END-CALL
+    MOVE WS-TMP-LEN TO WS-ULEN
+
+    MOVE 2 TO WS-METH
+    CALL "cah_bridge_set_alloc_fail_countdown" USING BY VALUE 1
+        RETURNING WS-RC
+    END-CALL
+    CALL "CAHOOCLI" USING WS-METH CAH-CLIENT-HDL WS-UDESC WS-URL-BUF
+        WS-BDESC WS-BODY-BUF WS-STATUS CAH-ERROR
+    END-CALL
+    CALL "cah_bridge_set_alloc_fail_countdown" USING BY VALUE 0
+        RETURNING WS-RC
+    END-CALL
+    IF CAH-OK
+        ADD 1 TO WS-FAILS
+        END-ADD
+    END-IF
+
+    MOVE "BADBUF01" TO WS-UTAG
+    CALL "CAHOOCLI" USING WS-METH CAH-CLIENT-HDL WS-UDESC WS-URL-BUF
+        WS-BDESC WS-BODY-BUF WS-STATUS CAH-ERROR
+    END-CALL
+    IF CAH-OK
+        ADD 1 TO WS-FAILS
+        END-ADD
+    END-IF
+    MOVE "CAHBUF01" TO WS-UTAG
+
+    CALL "CAHOOCLI" USING WS-METH CAH-REQ-HDL WS-UDESC WS-URL-BUF
+        WS-BDESC WS-BODY-BUF WS-STATUS CAH-ERROR
+    END-CALL
+    IF CAH-OK
+        ADD 1 TO WS-FAILS
+        END-ADD
+    END-IF
+
+    CALL "CAHOOCLI" USING WS-METH CAH-CLIENT-HDL WS-UDESC WS-URL-BUF
+        WS-BDESC WS-BODY-BUF WS-STATUS CAH-ERROR
+    END-CALL
+    IF NOT CAH-OK OR WS-STATUS NOT = 200
+        OR WS-BODY-BUF(1:13) NOT = "cobol-http-ok"
+        ADD 1 TO WS-FAILS
+        END-ADD
+    END-IF
+
+    MOVE 3 TO WS-METH
+    CALL "CAHOOCLI" USING WS-METH CAH-CLIENT-HDL WS-UDESC WS-URL-BUF
+        WS-BDESC WS-BODY-BUF WS-STATUS CAH-ERROR
+    END-CALL
+    IF NOT CAH-OK
+        ADD 1 TO WS-FAILS
+        END-ADD
+    END-IF
+
+    CALL "CAHGCLNP" USING CAH-ERROR
+    END-CALL
+    CALL "cah_mock_server_stop" RETURNING WS-RC
+    END-CALL
+
+    IF WS-FAILS > 0
+        DISPLAY "[TD2002] FAILED FAILS=" WS-FAILS
+        END-DISPLAY
+        MOVE 1 TO RETURN-CODE
+    ELSE
+        DISPLAY "[TD2002] PASS: ISO COBOL-2002 OO + UDF + TYPEDEF."
+        END-DISPLAY
+        MOVE 0 TO RETURN-CODE
+    END-IF
+    GOBACK.
+END PROGRAM TD2002.

@@ -1,0 +1,56 @@
+# Build & binary directories
+build/
+build_*/
+build-*/
+bin/
+lib/
+cov/
+dist/
+release-assets/
+
+# Documentation outputs
+docs/html/
+docs/xml/
+docs/latex/
+
+# Compiled C / COBOL / Linker objects & libraries
+*.o
+*.obj
+*.lo
+*.a
+*.lib
+*.so
+*.so.*
+*.dylib
+*.dll
+*.exe
+*.exp
+*.pdb
+*.ilk
+
+# Coverage & profiling artifacts
+*.gcda
+*.gcno
+*.gcov
+*.info
+*.profraw
+*.profdata
+hits.dat
+manifest.dat
+
+# GnuCOBOL intermediate C translation artifacts
+*.c.h
+*.c.l.h
+*.c.l*.h
+*.i
+
+# OS, Python & editor scratch files
+.DS_Store
+*~
+*.swp
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+.coverage
+.coverage.*
