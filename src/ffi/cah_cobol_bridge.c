@@ -113,8 +113,9 @@ typedef struct cah_coro_wrap {
 typedef struct cah_actor_wrap {
   struct AbstractHttpActor *actor; /**< Upstream actor handle */
   cah_cb_binding_t cb;             /**< Actor mailbox handler binding */
-  char *payload_ring[64];          /**< Retained in-flight message buffers */
-  size_t payload_idx;              /**< Next write index in `payload_ring` */
+  char **payloads;                 /**< Retained message payload buffers */
+  size_t payload_cnt;              /**< Active count in `payloads` */
+  size_t payload_cap;              /**< Allocated slot cap of `payloads` */
 } cah_actor_wrap_t;
 
 /**
@@ -3137,12 +3138,18 @@ cah_ffi_modality_op(int32_t group, int32_t op, cah_handle_wire_t *hdl_a,
           return rc;
       }
       if (pl != NULL) {
-        size_t pslot = aw->payload_idx % 64u;
-        if (aw->payload_ring[pslot] != NULL) {
-          rc = cah_keep_err(rc, cah_bridge_free(aw->payload_ring[pslot]));
+        if (aw->payload_cnt == aw->payload_cap) {
+          size_t ncap = (aw->payload_cap == 0u) ? 8u : (aw->payload_cap * 2u);
+          void *narr = NULL;
+          rc = cah_bridge_realloc(aw->payloads, ncap * sizeof(char *), &narr);
+          if (rc != C_ABSTRACT_HTTP_SUCCESS)
+            return cah_keep_err(
+                cah_wire_from_c_err(out_err, rc, "cah_ffi_modality_op"),
+                cah_bridge_free(pl));
+          aw->payloads = (char **)narr;
+          aw->payload_cap = ncap;
         }
-        aw->payload_ring[pslot] = pl;
-        aw->payload_idx++;
+        aw->payloads[aw->payload_cnt++] = pl;
       }
       memset(&msg, 0, sizeof(msg));
       msg.type = (io_i32 != NULL) ? (int)(*io_i32) : 1000;
@@ -3168,11 +3175,10 @@ cah_ffi_modality_op(int32_t group, int32_t op, cah_handle_wire_t *hdl_a,
       if (rc != C_ABSTRACT_HTTP_SUCCESS)
         return rc;
       aw = (cah_actor_wrap_t *)obj;
-      for (pi = 0; pi < 64u; ++pi) {
-        if (aw->payload_ring[pi] != NULL) {
-          rc = cah_keep_err(rc, cah_bridge_free(aw->payload_ring[pi]));
-        }
+      for (pi = 0; pi < aw->payload_cnt; ++pi) {
+        rc = cah_keep_err(rc, cah_bridge_free(aw->payloads[pi]));
       }
+      rc = cah_keep_err(rc, cah_bridge_free(aw->payloads));
       rc = cah_keep_err(rc, cah_bridge_free(aw));
       return cah_wire_from_c_err(out_err, rc, "cah_ffi_modality_op");
     }

@@ -41,29 +41,29 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Checkout cobol-abstract-http
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: cobol-abstract-http
 
       - name: Checkout upstream c-abstract-http
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: SamuelMarks/c-abstract-http
           path: c-abstract-http
 
       - name: Checkout upstream cdd-c
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: SamuelMarks/cdd-c
           path: cdd-c
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
       - name: Cache PyPI pre-commit environments
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/pre-commit
           key: pre-commit-release-${{ runner.os }}-${{ hashFiles('cobol-abstract-http/.pre-commit-config.yaml') }}
@@ -76,13 +76,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake ninja-build gnucobol doxygen shellcheck libcurl4-openssl-dev
-          python3 -m pip install --upgrade pip pre-commit libclang coverage clang-format ruff yamllint shellcheck-py
+          python3 -m pip install --upgrade pip pre-commit libclang coverage gcovr clang-format ruff yamllint shellcheck-py
 
       - name: Build upstream cdd-c FFI generator
         run: |
           set -euo pipefail
           cmake -S cdd-c -B cdd-c/build \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_FLAGS="-Wno-error" \
             -DBUILD_TESTING=OFF \
             -DC_CDD_BUILD_TESTS=OFF \
             -DCDD_DEPS=FETCHCONTENT
@@ -164,22 +165,15 @@ jobs:
 
     steps:
       - name: Checkout cobol-abstract-http
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: cobol-abstract-http
 
       - name: Checkout upstream c-abstract-http
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: SamuelMarks/c-abstract-http
           path: c-abstract-http
-
-      - name: Checkout upstream cdd-c (Windows LLP64 ABI regeneration)
-        if: runner.os == 'Windows'
-        uses: actions/checkout@v4
-        with:
-          repository: SamuelMarks/cdd-c
-          path: cdd-c
 
       - name: Resolve release tag version
         id: meta
@@ -227,6 +221,7 @@ jobs:
             ${{ matrix.msys_pkg_prefix }}-ninja
             ${{ matrix.msys_pkg_prefix }}-curl
             ${{ matrix.msys_pkg_prefix }}-python
+            findutils
             zip
 
       - name: Build, verify CTest, and package Unix release archive (${{ matrix.os_name }}-${{ matrix.arch }})
@@ -301,15 +296,7 @@ jobs:
           ARCH_NAME: ${{ matrix.arch }}
         run: |
           set -euo pipefail
-          cmake -G Ninja -S ../cdd-c -B ../cdd-c/build \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DBUILD_TESTING=OFF \
-            -DC_CDD_BUILD_TESTS=OFF \
-            -DCDD_DEPS=FETCHCONTENT
-          cmake --build ../cdd-c/build --parallel 4
-          CDD_EXE="$(find ../cdd-c/build -type f -name 'cdd-c.exe' | head -n 1)"
-          test -n "${CDD_EXE}"
-          CDD_C_BIN="${CDD_EXE}" bash scripts/regen-ffi.sh
+          python3 scripts/run-hooks.py sync-abi
 
           cmake -G Ninja -S . -B build \
             -DCMAKE_BUILD_TYPE=Release \
@@ -362,7 +349,7 @@ jobs:
           ls -lh dist/out/
 
       - name: Upload OS+arch release artifacts (${{ matrix.os_name }}-${{ matrix.arch }})
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: release-${{ matrix.os_name }}-${{ matrix.arch }}
           path: cobol-abstract-http/dist/out/*
@@ -383,7 +370,7 @@ jobs:
       contents: write
     steps:
       - name: Download all OS+arch release artifacts
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: release-*
           path: release-assets
@@ -408,7 +395,7 @@ jobs:
           cat SHA256SUMS.txt
 
       - name: Publish OS+arch archives & binaries to GitHub Releases
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ github.ref_name }}
           name: "cobol-abstract-http ${{ github.ref_name }}"

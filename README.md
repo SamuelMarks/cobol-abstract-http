@@ -7,6 +7,7 @@
 ![C Bridge](https://img.shields.io/badge/FFI_bridge-ISO_C89%2FC90-informational)
 ![License](https://img.shields.io/badge/license-Apache--2.0%20OR%20MIT-brightgreen)
 <!-- CAH-SHIELDS-END -->
+[![CI & Pre-Commit Suite](https://github.com/SamuelMarks/cobol-abstract-http/actions/workflows/ci.yml/badge.svg)](https://github.com/SamuelMarks/cobol-abstract-http/actions/workflows/ci.yml)
 
 Complete, zero-panic, strongly-typed COBOL bindings and native SDK for [`c-abstract-http`](../c-abstract-http) spanning **63 years of COBOL standardization (`COBOL-60` through `COBOL-2023`)** over deterministic [`cdd-c`](../cdd-c) code generation and an ISO C89/C90 slot+generation FFI bridge.
 

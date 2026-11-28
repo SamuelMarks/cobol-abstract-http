@@ -904,6 +904,51 @@ class TestRunHooksScript(unittest.TestCase):
                     hooks_mod.stage_shields(root), hooks_mod.HookStageError.OK
                 )
 
+            # stage_sync_abi: LP64 no-op, missing generated/, LLP64 transform + idempotency
+            with redirect_stdout(out), redirect_stderr(err):
+                self.assertEqual(
+                    hooks_mod.stage_sync_abi(root, c_long_bytes=8),
+                    hooks_mod.HookStageError.OK,
+                )
+                self.assertEqual(
+                    hooks_mod.stage_sync_abi(root, c_long_bytes=4),
+                    hooks_mod.HookStageError.FFI_DRIFT,
+                )
+                real_root = hooks_mod.default_repo_root()
+                (root / "generated").mkdir(parents=True, exist_ok=True)
+                (root / "generated" / "c_abstract_http.cpy").write_text(
+                    (real_root / "generated" / "c_abstract_http.cpy").read_text(
+                        encoding="utf-8"
+                    ),
+                    encoding="utf-8",
+                )
+                (root / "generated" / "cobol_abstract_http_raw_test.cbl").write_text(
+                    (
+                        real_root / "generated" / "cobol_abstract_http_raw_test.cbl"
+                    ).read_text(encoding="utf-8"),
+                    encoding="utf-8",
+                )
+                self.assertEqual(
+                    hooks_mod.stage_sync_abi(root, c_long_bytes=4),
+                    hooks_mod.HookStageError.OK,
+                )
+                self.assertIn(
+                    "05 CONFIG PIC X(184).",
+                    (root / "generated" / "c_abstract_http.cpy").read_text(
+                        encoding="utf-8"
+                    ),
+                )
+                self.assertIn(
+                    "IF WS-ACTUAL-LEN NOT = 184",
+                    (root / "generated" / "cobol_abstract_http_raw_test.cbl").read_text(
+                        encoding="utf-8"
+                    ),
+                )
+                self.assertEqual(
+                    hooks_mod.stage_sync_abi(root, c_long_bytes=4),
+                    hooks_mod.HookStageError.OK,
+                )
+
             # dispatch_stage & main() across all valid stage names and build-dir variants
             with (
                 mock.patch.object(
@@ -945,6 +990,11 @@ class TestRunHooksScript(unittest.TestCase):
                     "stage_shields",
                     return_value=hooks_mod.HookStageError.OK,
                 ),
+                mock.patch.object(
+                    hooks_mod,
+                    "stage_sync_abi",
+                    return_value=hooks_mod.HookStageError.OK,
+                ),
                 redirect_stdout(out),
                 redirect_stderr(err),
             ):
@@ -958,6 +1008,7 @@ class TestRunHooksScript(unittest.TestCase):
                     "test",
                     "coverage",
                     "shields",
+                    "sync-abi",
                 ):
                     self.assertEqual(
                         hooks_mod.dispatch_stage(st, root, bdir),

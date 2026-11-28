@@ -56,6 +56,13 @@ add_subdirectory(
     EXCLUDE_FROM_ALL
 )
 
+if(APPLE AND CMAKE_C_COMPILER_ID STREQUAL "GNU" AND TARGET c-abstract-http)
+    # FSF GCC on macOS does not grant system-header immunity to Apple SDK
+    # .framework headers (which contain // comments and C99 variadic macros).
+    set_target_properties(c-abstract-http PROPERTIES C_EXTENSIONS ON)
+    target_compile_options(c-abstract-http PRIVATE -w)
+endif()
+
 # ------------------------------------------------------------------------------
 # GnuCOBOL (cobc + cob-config + libcob) Discovery
 # ------------------------------------------------------------------------------

@@ -8,7 +8,15 @@
 
 /* clang-format off */
 #include "cah_cobol_bridge.h"
+#if defined(__clang__) || defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wlong-long"
+#pragma GCC diagnostic ignored "-Wstrict-prototypes"
+#endif
 #include <libcob.h>
+#if defined(__clang__) || defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 #include <stdlib.h>
 #include <string.h>
 /* clang-format on */

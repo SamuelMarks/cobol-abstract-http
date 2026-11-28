@@ -62,24 +62,26 @@ foreach(_cbl_src IN LISTS CAH_COBOL_SDK_CANDIDATES)
         get_filename_component(_cbl_we "${_cbl_src}" NAME_WE)
         set(_cbl_obj "${CMAKE_CURRENT_BINARY_DIR}/cob_objs/${_cbl_we}${CMAKE_C_OUTPUT_EXTENSION}")
 
+        set(_cobc_call_flag "-fstatic-call")
         set(_cobc_fmt_flags "--fixed" "-Wcolumn-overflow")
         set(_cobc_post_warn_flags "")
         if(_cbl_src MATCHES "cobol_abstract_http_raw\\.cbl$")
+            set(_cobc_call_flag "")
             set(_cobc_fmt_flags "--free")
         elseif(_cbl_src MATCHES "/dialects/cobol60/")
-            set(_cobc_fmt_flags "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol60.conf" "-Wcolumn-overflow")
+            set(_cobc_fmt_flags "--fixed" "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol60.conf" "-Wcolumn-overflow")
             set(_cobc_post_warn_flags "-Wno-terminator")
         elseif(_cbl_src MATCHES "/dialects/cobol61/")
-            set(_cobc_fmt_flags "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol61.conf" "-Wcolumn-overflow")
+            set(_cobc_fmt_flags "--fixed" "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol61.conf" "-Wcolumn-overflow")
             set(_cobc_post_warn_flags "-Wno-terminator")
         elseif(_cbl_src MATCHES "/dialects/cobol61ext/")
-            set(_cobc_fmt_flags "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol61ext.conf" "-Wcolumn-overflow")
+            set(_cobc_fmt_flags "--fixed" "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol61ext.conf" "-Wcolumn-overflow")
             set(_cobc_post_warn_flags "-Wno-terminator")
         elseif(_cbl_src MATCHES "/dialects/cobol65/")
-            set(_cobc_fmt_flags "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol65.conf" "-Wcolumn-overflow")
+            set(_cobc_fmt_flags "--fixed" "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol65.conf" "-Wcolumn-overflow")
             set(_cobc_post_warn_flags "-Wno-terminator")
         elseif(_cbl_src MATCHES "/dialects/cobol74/")
-            set(_cobc_fmt_flags "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol74.conf" "-Wcolumn-overflow")
+            set(_cobc_fmt_flags "--fixed" "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol74.conf" "-Wcolumn-overflow")
             set(_cobc_post_warn_flags "-Wno-terminator")
         elseif(_cbl_src MATCHES "/dialects/cobol2002/")
             set(_cobc_fmt_flags "--free" "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol2002.conf")
@@ -98,7 +100,7 @@ foreach(_cbl_src IN LISTS CAH_COBOL_SDK_CANDIDATES)
         add_custom_command(
             OUTPUT "${_cbl_obj}"
             COMMAND "${COBC_EXECUTABLE}"
-                -c -fstatic-call
+                -c ${_cobc_call_flag}
                 ${_cobc_pic_flags}
                 ${_cobc_fmt_flags}
                 -Wall -Wextra -Werror

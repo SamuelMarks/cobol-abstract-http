@@ -226,11 +226,13 @@ NO_DISCARD c_abstract_http_error_t cah_test_abi_ptr_diff(const void *base_ptr,
 NO_DISCARD c_abstract_http_error_t
 cah_test_write_tiny_manifest(const char *manifest_path) {
   FILE *fp;
+  int ign_mk;
   if (manifest_path == NULL) {
     return C_ABSTRACT_HTTP_ERR_INVAL;
   }
-  (void)cah_mkdir("build-cov");
-  (void)cah_mkdir("build-cov/cobol-inst");
+  ign_mk = cah_mkdir("build-cov");
+  ign_mk = cah_mkdir("build-cov/cobol-inst");
+  (void)ign_mk;
   fp = fopen(manifest_path, "wb");
   if (fp == NULL) {
     return C_ABSTRACT_HTTP_ERR_IO;

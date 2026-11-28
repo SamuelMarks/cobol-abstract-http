@@ -292,7 +292,7 @@ static void ws_send_frame(cah_sock_t s, unsigned char opcode,
 
 static void handle_ws_session(cah_sock_t s, const char *path,
                               const char *ws_key) {
-  char concat[128];
+  char concat[192];
   unsigned char sha[20];
   char accept_b64[29];
   char resp[512];
@@ -883,8 +883,14 @@ static void *oauth_redir_worker(void *arg) {
                    : "GET /cb?code=MOCK_AUTH_CODE_777&state=ST_OK HTTP/1.1\r\n"
                      "Host: 127.0.0.1\r\nConnection: close\r\n\r\n";
         char sink[512];
+#ifdef _WIN32
+        int rcv_n;
+#else
+        ssize_t rcv_n;
+#endif
         send_all(s, req, strlen(req));
-        (void)recv(s, sink, sizeof(sink), 0);
+        rcv_n = recv(s, sink, sizeof(sink), 0);
+        (void)rcv_n;
       }
       cah_close_sock(s);
       break;
@@ -974,6 +980,7 @@ static void *cond_sig_worker(void *raw) {
 #endif
   cah_cond_sig_arg_t *a = (cah_cond_sig_arg_t *)raw;
   cah_error_wire_t err;
+  c_abstract_http_error_t ign_rc;
 #ifdef _WIN32
   Sleep(25);
 #else
@@ -982,12 +989,13 @@ static void *cond_sig_worker(void *raw) {
   tv.tv_usec = 25000;
   (void)select(0, NULL, NULL, NULL, &tv);
 #endif
-  (void)cah_ffi_modality_op(2, 2, &a->mtx, NULL, NULL, NULL, NULL, NULL, NULL,
-                            &err);
-  (void)cah_ffi_modality_op(2, 7, &a->cnd, NULL, NULL, NULL, NULL, NULL, NULL,
-                            &err);
-  (void)cah_ffi_modality_op(2, 3, &a->mtx, NULL, NULL, NULL, NULL, NULL, NULL,
-                            &err);
+  ign_rc = cah_ffi_modality_op(2, 2, &a->mtx, NULL, NULL, NULL, NULL, NULL,
+                               NULL, &err);
+  ign_rc = cah_ffi_modality_op(2, 7, &a->cnd, NULL, NULL, NULL, NULL, NULL,
+                               NULL, &err);
+  ign_rc = cah_ffi_modality_op(2, 3, &a->mtx, NULL, NULL, NULL, NULL, NULL,
+                               NULL, &err);
+  (void)ign_rc;
   free(a);
 #ifdef _WIN32
   return 0;

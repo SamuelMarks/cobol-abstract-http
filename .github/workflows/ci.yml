@@ -40,17 +40,17 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout cobol-abstract-http
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: cobol-abstract-http
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
       - name: Cache PyPI pre-commit environments
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/pre-commit
           key: pre-commit-hygiene-${{ runner.os }}-${{ hashFiles('cobol-abstract-http/.pre-commit-config.yaml') }}
@@ -105,17 +105,17 @@ jobs:
     timeout-minutes: 15
     steps:
       - name: Checkout cobol-abstract-http
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: cobol-abstract-http
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
       - name: Cache PyPI pre-commit environments
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/pre-commit
           key: pre-commit-fmt-${{ runner.os }}-${{ hashFiles('cobol-abstract-http/.pre-commit-config.yaml') }}
@@ -145,24 +145,24 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout cobol-abstract-http
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: cobol-abstract-http
 
       - name: Checkout upstream c-abstract-http
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: SamuelMarks/c-abstract-http
           path: c-abstract-http
 
       - name: Checkout upstream cdd-c
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: SamuelMarks/cdd-c
           path: cdd-c
 
       - name: Set up Python 3.12 and install GnuCOBOL & CMake
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -178,6 +178,7 @@ jobs:
           set -euo pipefail
           cmake -S cdd-c -B cdd-c/build \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_FLAGS="-Wno-error" \
             -DBUILD_TESTING=OFF \
             -DC_CDD_BUILD_TESTS=OFF \
             -DCDD_DEPS=FETCHCONTENT
@@ -206,24 +207,24 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout cobol-abstract-http
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: cobol-abstract-http
 
       - name: Checkout upstream c-abstract-http
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: SamuelMarks/c-abstract-http
           path: c-abstract-http
 
       - name: Checkout upstream cdd-c
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: SamuelMarks/cdd-c
           path: cdd-c
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -296,22 +297,15 @@ jobs:
             extra_cmake: ""
     steps:
       - name: Checkout cobol-abstract-http
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: cobol-abstract-http
 
       - name: Checkout upstream c-abstract-http
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: SamuelMarks/c-abstract-http
           path: c-abstract-http
-
-      - name: Checkout upstream cdd-c (Windows LLP64 ABI regeneration)
-        if: runner.os == 'Windows'
-        uses: actions/checkout@v4
-        with:
-          repository: SamuelMarks/cdd-c
-          path: cdd-c
 
       - name: Install Linux toolchain & GnuCOBOL
         if: runner.os == 'Linux'
@@ -347,6 +341,7 @@ jobs:
             mingw-w64-ucrt-x86_64-ninja
             mingw-w64-ucrt-x86_64-curl
             mingw-w64-ucrt-x86_64-python
+            findutils
 
       - name: Build, test, and verify install tree (Linux & macOS)
         if: runner.os != 'Windows'
@@ -372,21 +367,13 @@ jobs:
           ./stage/bin/cah-type-check
           ./stage/bin/cah-lint
 
-      - name: Regenerate LLP64 ABI, build, test, and verify install tree (Windows MSYS2 UCRT64)
+      - name: Synchronize LLP64 ABI, build, test, and verify install tree (Windows MSYS2 UCRT64)
         if: runner.os == 'Windows'
         shell: msys2 {0}
         working-directory: cobol-abstract-http
         run: |
           set -euo pipefail
-          cmake -G Ninja -S ../cdd-c -B ../cdd-c/build \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DBUILD_TESTING=OFF \
-            -DC_CDD_BUILD_TESTS=OFF \
-            -DCDD_DEPS=FETCHCONTENT
-          cmake --build ../cdd-c/build --parallel 4
-          CDD_EXE="$(find ../cdd-c/build -type f -name 'cdd-c.exe' | head -n 1)"
-          test -n "${CDD_EXE}"
-          CDD_C_BIN="${CDD_EXE}" bash scripts/regen-ffi.sh
+          python3 scripts/run-hooks.py sync-abi
 
           cmake -G Ninja -S . -B build \
             -DCMAKE_C_COMPILER=gcc \
@@ -410,18 +397,18 @@ jobs:
     timeout-minutes: 20
     steps:
       - name: Checkout cobol-abstract-http
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: cobol-abstract-http
 
       - name: Checkout upstream c-abstract-http
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: SamuelMarks/c-abstract-http
           path: c-abstract-http
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
@@ -440,7 +427,7 @@ jobs:
           python3 -m coverage run --branch --source=scripts \
             -m unittest discover -s tests/python -p "test_*.py"
           python3 -m coverage report \
-            --include="*/scripts/format-code.py,*/scripts/check-py-quality.py,*/scripts/run-hooks.py,scripts/format-code.py,scripts/check-py-quality.py,scripts/run-hooks.py" \
+            --include="*/scripts/format-code.py,*/scripts/check-py-quality.py,*/scripts/run-hooks.py,*/scripts/update-readme-shields.py,scripts/format-code.py,scripts/check-py-quality.py,scripts/run-hooks.py,scripts/update-readme-shields.py" \
             --fail-under=100 --show-missing
 
       - name: Build & execute C89 FFI bridge suite under ASan + UBSan
@@ -477,29 +464,29 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Checkout cobol-abstract-http
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           path: cobol-abstract-http
 
       - name: Checkout upstream c-abstract-http
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: SamuelMarks/c-abstract-http
           path: c-abstract-http
 
       - name: Checkout upstream cdd-c
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
         with:
           repository: SamuelMarks/cdd-c
           path: cdd-c
 
       - name: Set up Python 3.12
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
 
       - name: Cache PyPI pre-commit environments
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ~/.cache/pre-commit
           key: pre-commit-full-${{ runner.os }}-${{ hashFiles('cobol-abstract-http/.pre-commit-config.yaml') }}
@@ -512,13 +499,14 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake ninja-build gnucobol doxygen shellcheck libcurl4-openssl-dev
-          python3 -m pip install --upgrade pip pre-commit libclang coverage clang-format ruff yamllint shellcheck-py
+          python3 -m pip install --upgrade pip pre-commit libclang coverage gcovr clang-format ruff yamllint shellcheck-py
 
       - name: Build upstream cdd-c FFI generator for live regen-ffi-check
         run: |
           set -euo pipefail
           cmake -S cdd-c -B cdd-c/build \
             -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_C_FLAGS="-Wno-error" \
             -DBUILD_TESTING=OFF \
             -DC_CDD_BUILD_TESTS=OFF \
             -DCDD_DEPS=FETCHCONTENT

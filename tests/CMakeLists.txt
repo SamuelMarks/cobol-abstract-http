@@ -70,7 +70,11 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/c/test_cah_bridge.c")
         C_STANDARD 90
         C_STANDARD_REQUIRED ON
         C_EXTENSIONS OFF
+        ENABLE_EXPORTS ON
     )
+    if(MINGW)
+        target_link_options(test_cah_bridge PRIVATE "-Wl,--export-all-symbols")
+    endif()
     target_include_directories(test_cah_bridge PRIVATE
         "${CMAKE_CURRENT_SOURCE_DIR}/c"
         "${CMAKE_SOURCE_DIR}/include"
@@ -223,31 +227,31 @@ endif()
 # 10-Standard COBOL Dialect Live Suites
 cah_add_cobol_test(test_dialect_cobol60
     "${CMAKE_CURRENT_SOURCE_DIR}/dialects/TD60.cbl"
-    "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol60.conf" "-Wcolumn-overflow" "-Wno-terminator"
+    "--fixed" "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol60.conf" "-Wcolumn-overflow" "-Wno-terminator"
 )
 cah_add_cobol_test(test_dialect_cobol61
     "${CMAKE_CURRENT_SOURCE_DIR}/dialects/TD61.cbl"
-    "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol61.conf" "-Wcolumn-overflow" "-Wno-terminator"
+    "--fixed" "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol61.conf" "-Wcolumn-overflow" "-Wno-terminator"
 )
 cah_add_cobol_test(test_dialect_cobol61ext
     "${CMAKE_CURRENT_SOURCE_DIR}/dialects/TD61EXT.cbl"
-    "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol61ext.conf" "-Wcolumn-overflow" "-Wno-terminator"
+    "--fixed" "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol61ext.conf" "-Wcolumn-overflow" "-Wno-terminator"
 )
 cah_add_cobol_test(test_dialect_cobol65
     "${CMAKE_CURRENT_SOURCE_DIR}/dialects/TD65.cbl"
-    "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol65.conf" "-Wcolumn-overflow" "-Wno-terminator"
+    "--fixed" "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol65.conf" "-Wcolumn-overflow" "-Wno-terminator"
 )
 cah_add_cobol_test(test_dialect_cobol68
     "${CMAKE_CURRENT_SOURCE_DIR}/dialects/TD68.cbl"
-    "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol68.conf" "-Wcolumn-overflow" "-Wno-terminator"
+    "--fixed" "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol68.conf" "-Wcolumn-overflow" "-Wno-terminator"
 )
 cah_add_cobol_test(test_dialect_cobol74
     "${CMAKE_CURRENT_SOURCE_DIR}/dialects/TD74.cbl"
-    "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol74.conf" "-Wcolumn-overflow" "-Wno-terminator"
+    "--fixed" "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol74.conf" "-Wcolumn-overflow" "-Wno-terminator"
 )
 cah_add_cobol_test(test_dialect_cobol85
     "${CMAKE_CURRENT_SOURCE_DIR}/dialects/TD85.cbl"
-    "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol85.conf" "-Wcolumn-overflow"
+    "--fixed" "-conf=${CMAKE_SOURCE_DIR}/config/dialects/cobol85.conf" "-Wcolumn-overflow"
 )
 cah_add_cobol_test(test_dialect_cobol2002
     "${CMAKE_CURRENT_SOURCE_DIR}/dialects/TD2002.cbl"

@@ -8,21 +8,32 @@
 #include "cah_cobol_bridge.h"
 #include "cah_tool_io.h"
 #include "mock_loopback_server.h"
+#if defined(__clang__) || defined(__GNUC__)
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wlong-long"
+#pragma GCC diagnostic ignored "-Wstrict-prototypes"
+#endif
 #include <libcob.h>
+#if defined(__clang__) || defined(__GNUC__)
+#pragma GCC diagnostic pop
+#endif
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
 #include <io.h>
+#define CAH_TEST_CB_EXPORT __declspec(dllexport)
 #else
 #include <unistd.h>
+#define CAH_TEST_CB_EXPORT
 #endif
 /* clang-format on */
 
 extern int cdd_cobol_str_to_pic_x(const char *c_str, char *cob_buf,
                                   unsigned int cob_len);
-int cah_test_named_cb(cah_event_wire_t *ev, char *payload_buf,
-                      cah_error_wire_t *cb_err);
+CAH_TEST_CB_EXPORT int cah_test_named_cb(cah_event_wire_t *ev,
+                                         char *payload_buf,
+                                         cah_error_wire_t *cb_err);
 
 static int g_failures = 0;
 
@@ -46,8 +57,9 @@ static void init_desc(cah_buf_desc_wire_t *d, uint32_t len, uint32_t cap,
 static int g_cb_hits = 0;
 static int g_cb_force_err = 0;
 
-int cah_test_named_cb(cah_event_wire_t *ev, char *payload_buf,
-                      cah_error_wire_t *cb_err) {
+CAH_TEST_CB_EXPORT int cah_test_named_cb(cah_event_wire_t *ev,
+                                         char *payload_buf,
+                                         cah_error_wire_t *cb_err) {
   (void)ev;
   (void)payload_buf;
   (void)cb_err;
@@ -486,33 +498,34 @@ static void test_live_http_oauth2_ws_sse_modality_comm60(uint16_t port) {
   int32_t v32 = 0;
   uint32_t u32 = 0;
   int f;
+  c_abstract_http_error_t ign_rc;
 
   CHECK(cah_ffi_global_init(&err) == C_ABSTRACT_HTTP_SUCCESS);
   CHECK(cah_ffi_config_create(&cfg_h, &err) == C_ABSTRACT_HTTP_SUCCESS);
 
   for (f = 1; f <= 18; f++) {
     v64 = (f == 1 || f == 2) ? 5000 : 1;
-    (void)cah_ffi_config_int_prop(&cfg_h, 1, f, &v64, &err);
-    (void)cah_ffi_config_int_prop(&cfg_h, 0, f, &v64, &err);
+    ign_rc = cah_ffi_config_int_prop(&cfg_h, 1, f, &v64, &err);
+    ign_rc = cah_ffi_config_int_prop(&cfg_h, 0, f, &v64, &err);
   }
   v64 = 3;
-  (void)cah_ffi_config_int_prop(&cfg_h, 1, 11, &v64, &err);
+  ign_rc = cah_ffi_config_int_prop(&cfg_h, 1, 11, &v64, &err);
   v64 = 0;
-  (void)cah_ffi_config_int_prop(&cfg_h, 1, 16, &v64, &err);
+  ign_rc = cah_ffi_config_int_prop(&cfg_h, 1, 16, &v64, &err);
   CHECK(cah_ffi_config_int_prop(&cfg_h, 1, 99, &v64, &err) !=
         C_ABSTRACT_HTTP_SUCCESS);
 
   for (f = 1; f <= 9; f++) {
     init_desc(&d1, 4u, sizeof(b1), 0u);
     memcpy(b1, "test", 4u);
-    (void)cah_ffi_config_str_prop(&cfg_h, 1, f, &d1, b1, &err);
+    ign_rc = cah_ffi_config_str_prop(&cfg_h, 1, f, &d1, b1, &err);
     init_desc(&d2, 0u, sizeof(b2), 1u);
-    (void)cah_ffi_config_str_prop(&cfg_h, 0, f, &d2, b2, &err);
+    ign_rc = cah_ffi_config_str_prop(&cfg_h, 0, f, &d2, b2, &err);
   }
   /* Clear proxy_url & cert paths before creating live loopback client */
   init_desc(&d1, 0u, sizeof(b1), 0u);
   for (f = 2; f <= 9; f++) {
-    (void)cah_ffi_config_str_prop(&cfg_h, 1, f, &d1, b1, &err);
+    ign_rc = cah_ffi_config_str_prop(&cfg_h, 1, f, &d1, b1, &err);
   }
   CHECK(cah_ffi_config_str_prop(&cfg_h, 1, 99, &d1, b1, &err) !=
         C_ABSTRACT_HTTP_SUCCESS);
@@ -700,9 +713,9 @@ static void test_live_http_oauth2_ws_sse_modality_comm60(uint16_t port) {
   CHECK(cah_ffi_multi_op(8, &fut_h, NULL, &v32, &res_h, &err) ==
         C_ABSTRACT_HTTP_SUCCESS);
   if (res_h.slot != 0u) {
-    (void)cah_ffi_response_op(8, &res_h, NULL, NULL, NULL, NULL, NULL, &err);
+    ign_rc = cah_ffi_response_op(8, &res_h, NULL, NULL, NULL, NULL, NULL, &err);
   }
-  (void)cah_ffi_multi_op(6, &fut_h, NULL, &v32, NULL, &err);
+  ign_rc = cah_ffi_multi_op(6, &fut_h, NULL, &v32, NULL, &err);
   CHECK(cah_ffi_multi_op(9, &fut_h, NULL, &v32, NULL, &err) ==
         C_ABSTRACT_HTTP_SUCCESS);
   CHECK(cah_ffi_multi_op(10, &mul_h, NULL, &v32, NULL, &err) ==
@@ -749,7 +762,7 @@ static void test_live_http_oauth2_ws_sse_modality_comm60(uint16_t port) {
         C_ABSTRACT_HTTP_SUCCESS);
   CHECK(cah_ffi_request_op(1, &req_h, 0, NULL, NULL, NULL, NULL, &err) ==
         C_ABSTRACT_HTTP_SUCCESS);
-  (void)cah_cb_queue_init(64u);
+  ign_rc = cah_cb_queue_init(64u);
   sprintf(url, "ws://127.0.0.1:%u/ws", (unsigned int)port);
   init_desc(&d1, (uint32_t)strlen(url), sizeof(url), 0u);
   CHECK(cah_ffi_request_op(3, &req_h, 0, &d1, url, NULL, NULL, &err) ==
@@ -793,9 +806,9 @@ static void test_live_http_oauth2_ws_sse_modality_comm60(uint16_t port) {
         C_ABSTRACT_HTTP_SUCCESS);
 
   /* SSE ops against live mock server */
-  (void)cah_cb_queue_init(64u);
+  ign_rc = cah_cb_queue_init(64u);
   v64 = 0;
-  (void)cah_ffi_config_int_prop(&cfg_h, 1, 9, &v64, &err);
+  ign_rc = cah_ffi_config_int_prop(&cfg_h, 1, 9, &v64, &err);
   CHECK(cah_ffi_request_op(1, &req_h, 0, NULL, NULL, NULL, NULL, &err) ==
         C_ABSTRACT_HTTP_SUCCESS);
   sprintf(url, "http://127.0.0.1:%u/sse", (unsigned int)port);
@@ -902,7 +915,7 @@ static void test_live_http_oauth2_ws_sse_modality_comm60(uint16_t port) {
   init_desc(&d1, 5u, 16u, 0u);
   CHECK(cah_ffi_modality_op(4, 3, &bus_h, &act_h, NULL, &v64, &v32, &d1,
                             "act01", &err) == C_ABSTRACT_HTTP_SUCCESS);
-  (void)cah_cb_queue_init(128u);
+  ign_rc = cah_cb_queue_init(128u);
   v32 = 1000;
   init_desc(&d1, 4u, 16u, 0u);
   for (f = 0; f < 65; f++) {
@@ -932,13 +945,14 @@ static void test_live_http_oauth2_ws_sse_modality_comm60(uint16_t port) {
                             &err) == C_ABSTRACT_HTTP_SUCCESS);
   if (cah_ffi_modality_op(5, 9, &prc_h, &p2c_h, &c2p_h, &v64, &v32, NULL, NULL,
                           &err) == C_ABSTRACT_HTTP_SUCCESS) {
-    (void)cah_ffi_modality_op(5, 2, &p2c_h, NULL, NULL, &v64, &v32, NULL, NULL,
-                              &err);
-    (void)cah_ffi_modality_op(5, 2, &c2p_h, NULL, NULL, &v64, &v32, NULL, NULL,
-                              &err);
-    (void)cah_ffi_modality_op(5, 10, &prc_h, NULL, NULL, &v64, &v32, NULL, NULL,
-                              &err);
+    ign_rc = cah_ffi_modality_op(5, 2, &p2c_h, NULL, NULL, &v64, &v32, NULL,
+                                 NULL, &err);
+    ign_rc = cah_ffi_modality_op(5, 2, &c2p_h, NULL, NULL, &v64, &v32, NULL,
+                                 NULL, &err);
+    ign_rc = cah_ffi_modality_op(5, 10, &prc_h, NULL, NULL, &v64, &v32, NULL,
+                                 NULL, &err);
   }
+  (void)ign_rc;
 
   v32 = 1;
   CHECK(cah_ffi_modality_op(6, 1, NULL, NULL, NULL, &v64, &v32, NULL, NULL,
@@ -1056,6 +1070,7 @@ static void test_oom_countdown_sweep(uint16_t port) {
   void *obj = NULL;
   int i;
   int k_i;
+  c_abstract_http_error_t ign_rc;
 
   memset(&bad_h, 0, sizeof(bad_h));
   memcpy(bad_h.tag, "BADTAG00", 8);
@@ -1163,11 +1178,11 @@ static void test_oom_countdown_sweep(uint16_t port) {
     CHECK(cah_cb_dispatch(&bind, &ev, b1, 5000u) == C_ABSTRACT_HTTP_SUCCESS);
     CHECK(cah_cb_dispatch(&bind, &ev, NULL, 0u) == C_ABSTRACT_HTTP_SUCCESS);
 
-    /* cob_resolve on real linked COBOL subprogram CAHERRFM */
+    /* cob_resolve on exported 3-arg callback symbol */
     memset(&bind, 0, sizeof(bind));
     bind.mode = CAH_CB_MODE_NAME;
-    strcpy(bind.subprog_name, "CAHERRFM");
-    (void)cah_cb_dispatch(&bind, &ev, "x", 1u);
+    strcpy(bind.subprog_name, "cah_test_named_cb");
+    CHECK(cah_cb_dispatch(&bind, &ev, "x", 1u) == C_ABSTRACT_HTTP_SUCCESS);
 
     CHECK(cah_tramp_read_chunk(NULL, b2, 8u, NULL) != C_ABSTRACT_HTTP_SUCCESS);
     memset(&bind, 0, sizeof(bind));
@@ -1267,8 +1282,8 @@ static void test_oom_countdown_sweep(uint16_t port) {
     CHECK(cah_bridge_set_alloc_fail_countdown(cd) == C_ABSTRACT_HTTP_SUCCESS);
     if (cah_ffi_client_create(&cfg_h, 1, &cli_h, &err) ==
         C_ABSTRACT_HTTP_SUCCESS) {
-      (void)cah_bridge_set_alloc_fail_countdown(0);
-      (void)cah_ffi_client_destroy(&cli_h, &err);
+      ign_rc = cah_bridge_set_alloc_fail_countdown(0);
+      ign_rc = cah_ffi_client_destroy(&cli_h, &err);
     }
     CHECK(cah_bridge_set_alloc_fail_countdown(0) == C_ABSTRACT_HTTP_SUCCESS);
   }
@@ -1683,7 +1698,7 @@ static void test_oom_countdown_sweep(uint16_t port) {
           C_ABSTRACT_HTTP_SUCCESS);
     CHECK(cah_ffi_multi_op(2, &mul_h, &bad_req_h, NULL, NULL, &err) ==
           C_ABSTRACT_HTTP_SUCCESS);
-    (void)cah_ffi_multi_op(3, &mul_h, &cli_h, NULL, NULL, &err);
+    ign_rc = cah_ffi_multi_op(3, &mul_h, &cli_h, NULL, NULL, &err);
     v32 = 0;
     CHECK(cah_ffi_multi_op(4, &mul_h, NULL, &v32, &fut_h, &err) ==
           C_ABSTRACT_HTTP_SUCCESS);
@@ -1753,8 +1768,8 @@ static void test_oom_countdown_sweep(uint16_t port) {
       init_desc(&oa_d[2], 0u, (k_i == 1) ? 1u : 64u, 0u);
       init_desc(&oa_d[3], 0u, (k_i == 2) ? 1u : 64u, 0u);
       init_desc(&oa_d[4], 0u, (k_i == 3) ? 1u : 64u, 0u);
-      (void)cah_ffi_oauth2_flat(20, NULL, (uint16_t)op_port, 128u, oa_d,
-                                oa_flat, &err);
+      ign_rc = cah_ffi_oauth2_flat(20, NULL, (uint16_t)op_port, 128u, oa_d,
+                                   oa_flat, &err);
     }
     CHECK(cah_mock_pick_unused_port(&op_port) == C_ABSTRACT_HTTP_SUCCESS);
     CHECK(cah_mock_schedule_oauth_redirect(-op_port) ==
@@ -1785,7 +1800,7 @@ static void test_oom_countdown_sweep(uint16_t port) {
       if (i == 20) {
         continue;
       }
-      (void)cah_ffi_oauth2_flat(i, &req_h, 0u, 128u, oa_d, oa_flat, &err);
+      ign_rc = cah_ffi_oauth2_flat(i, &req_h, 0u, 128u, oa_d, oa_flat, &err);
     }
   }
   /* Op 19 with optional args empty (trim_spaces -> s[0] == '\0') */
@@ -1808,11 +1823,11 @@ static void test_oom_countdown_sweep(uint16_t port) {
   /* WS sync_read_loop with req.url == NULL and http:// URL */
   CHECK(cah_ffi_ws_op(1, &ws_h, &cli_h, &req_h, 1, NULL, NULL, NULL, &err) ==
         C_ABSTRACT_HTTP_SUCCESS);
-  (void)cah_ffi_ws_op(3, &ws_h, &cli_h, &req_h, 1, NULL, NULL, NULL, &err);
+  ign_rc = cah_ffi_ws_op(3, &ws_h, &cli_h, &req_h, 1, NULL, NULL, NULL, &err);
   init_desc(&d1, 21u, 32u, 0u);
   CHECK(cah_ffi_request_op(3, &req_h, 0, &d1, "http://127.0.0.1:1/ws", NULL,
                            NULL, &err) == C_ABSTRACT_HTTP_SUCCESS);
-  (void)cah_ffi_ws_op(3, &ws_h, &cli_h, &req_h, 1, NULL, NULL, NULL, &err);
+  ign_rc = cah_ffi_ws_op(3, &ws_h, &cli_h, &req_h, 1, NULL, NULL, NULL, &err);
   CHECK(cah_ffi_ws_op(10, &ws_h, NULL, NULL, 0, NULL, NULL, NULL, &err) ==
         C_ABSTRACT_HTTP_SUCCESS);
   sprintf(url, "ws://127.0.0.1:%u/ws", (unsigned int)port);
@@ -1850,12 +1865,12 @@ static void test_oom_countdown_sweep(uint16_t port) {
                              NULL, &err) == C_ABSTRACT_HTTP_SUCCESS);
     CHECK(cah_ffi_ws_op(1, &ws_h2, &ws_cli2, &req_h2, 1, NULL, NULL, NULL,
                         &err) == C_ABSTRACT_HTTP_SUCCESS);
-    (void)cah_ffi_ws_op(5, &ws_h2, &ws_cli2, &req_h2, 0, NULL, NULL, NULL,
-                        &err);
-    (void)cah_ffi_ws_op(5, &ws_h2, &ws_cli2, &req_h2, 0, NULL, NULL, NULL,
-                        &err);
-    (void)cah_ffi_ws_op(4, &ws_h2, &ws_cli2, &req_h2, 0, NULL, NULL, NULL,
-                        &err);
+    ign_rc =
+        cah_ffi_ws_op(5, &ws_h2, &ws_cli2, &req_h2, 0, NULL, NULL, NULL, &err);
+    ign_rc =
+        cah_ffi_ws_op(5, &ws_h2, &ws_cli2, &req_h2, 0, NULL, NULL, NULL, &err);
+    ign_rc =
+        cah_ffi_ws_op(4, &ws_h2, &ws_cli2, &req_h2, 0, NULL, NULL, NULL, &err);
     CHECK(cah_ffi_ws_op(10, &ws_h2, NULL, NULL, 0, NULL, NULL, NULL, &err) ==
           C_ABSTRACT_HTTP_SUCCESS);
     CHECK(cah_ffi_request_op(7, &req_h2, 0, NULL, NULL, NULL, NULL, &err) ==
@@ -1869,9 +1884,9 @@ static void test_oom_countdown_sweep(uint16_t port) {
                       (int32_t)C_ABSTRACT_HTTP_WS_OPCODE_PING, NULL, NULL, NULL,
                       &err) == C_ABSTRACT_HTTP_SUCCESS);
   init_desc(&d1, 0u, 4u, 0u);
-  (void)cah_ffi_ws_op(6, &ws_h, NULL, NULL,
-                      (int32_t)C_ABSTRACT_HTTP_WS_OPCODE_TEXT, &d1, "", NULL,
-                      &err);
+  ign_rc = cah_ffi_ws_op(6, &ws_h, NULL, NULL,
+                         (int32_t)C_ABSTRACT_HTTP_WS_OPCODE_TEXT, &d1, "", NULL,
+                         &err);
   CHECK(cah_ffi_ws_op(6, &ws_h, NULL, NULL, 1, &bad_d, "x", NULL, &err) !=
         C_ABSTRACT_HTTP_SUCCESS);
   init_desc(&d1, 1u, 4u, 0u);
@@ -1883,12 +1898,12 @@ static void test_oom_countdown_sweep(uint16_t port) {
         C_ABSTRACT_HTTP_SUCCESS);
   CHECK(cah_ffi_ws_op(99, &ws_h, NULL, NULL, 0, NULL, NULL, NULL, &err) !=
         C_ABSTRACT_HTTP_SUCCESS);
-  (void)cah_ffi_ws_op(9, &ws_h, NULL, NULL, 1000, NULL, NULL, NULL, &err);
+  ign_rc = cah_ffi_ws_op(9, &ws_h, NULL, NULL, 1000, NULL, NULL, NULL, &err);
   /* wss:// URL branch in op 3 (fails handshake cleanly without TLS hooks) */
   init_desc(&d1, 20u, 32u, 0u);
   CHECK(cah_ffi_request_op(3, &req_h, 0, &d1, "wss://127.0.0.1:1/ws", NULL,
                            NULL, &err) == C_ABSTRACT_HTTP_SUCCESS);
-  (void)cah_ffi_ws_op(3, &ws_h, &cli_h, &req_h, 1, NULL, NULL, NULL, &err);
+  ign_rc = cah_ffi_ws_op(3, &ws_h, &cli_h, &req_h, 1, NULL, NULL, NULL, &err);
   CHECK(cah_ffi_ws_op(10, &ws_h, NULL, NULL, 0, NULL, NULL, NULL, &err) ==
         C_ABSTRACT_HTTP_SUCCESS);
 
@@ -1915,8 +1930,8 @@ static void test_oom_countdown_sweep(uint16_t port) {
   init_desc(&d1, (uint32_t)strlen(url), sizeof(url), 0u);
   CHECK(cah_ffi_request_op(3, &req_h, 0, &d1, url, NULL, NULL, &err) ==
         C_ABSTRACT_HTTP_SUCCESS);
-  (void)cah_ffi_sse_op(3, &sse_h, &cli_h, &req_h, 0, NULL, NULL, NULL, &err);
-  (void)cah_ffi_sse_op(3, &sse_h, &cli_h, &req_h, 1, NULL, NULL, NULL, &err);
+  ign_rc = cah_ffi_sse_op(3, &sse_h, &cli_h, &req_h, 0, NULL, NULL, NULL, &err);
+  ign_rc = cah_ffi_sse_op(3, &sse_h, &cli_h, &req_h, 1, NULL, NULL, NULL, &err);
   CHECK(cah_ffi_sse_op(99, &sse_h, NULL, NULL, 0, NULL, NULL, NULL, &err) !=
         C_ABSTRACT_HTTP_SUCCESS);
   CHECK(cah_ffi_sse_op(5, &sse_h, NULL, NULL, 0, NULL, NULL, NULL, &err) ==
@@ -1964,12 +1979,12 @@ static void test_oom_countdown_sweep(uint16_t port) {
   /* Register stdin/pipe fd on loop (ops 7, 8, 9) */
   v32 = 0;
   v64 = 1;
-  (void)cah_ffi_modality_op(1, 7, &loop_h, NULL, NULL, &v64, &v32, NULL, NULL,
-                            &err);
-  (void)cah_ffi_modality_op(1, 8, &loop_h, NULL, NULL, &v64, &v32, NULL, NULL,
-                            &err);
-  (void)cah_ffi_modality_op(1, 9, &loop_h, NULL, NULL, &v64, &v32, NULL, NULL,
-                            &err);
+  ign_rc = cah_ffi_modality_op(1, 7, &loop_h, NULL, NULL, &v64, &v32, NULL,
+                               NULL, &err);
+  ign_rc = cah_ffi_modality_op(1, 8, &loop_h, NULL, NULL, &v64, &v32, NULL,
+                               NULL, &err);
+  ign_rc = cah_ffi_modality_op(1, 9, &loop_h, NULL, NULL, &v64, &v32, NULL,
+                               NULL, &err);
   CHECK(cah_ffi_modality_op(1, 13, &bad_h, NULL, NULL, NULL, NULL, NULL, NULL,
                             &err) != C_ABSTRACT_HTTP_SUCCESS);
   CHECK(cah_ffi_modality_op(1, 3, &bad_h, NULL, NULL, NULL, &v32, NULL, NULL,
@@ -2053,8 +2068,8 @@ static void test_oom_countdown_sweep(uint16_t port) {
   CHECK(cah_bridge_set_alloc_fail_countdown(0) == C_ABSTRACT_HTTP_SUCCESS);
   CHECK(cah_ffi_modality_op(3, 1, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
                             &err) != C_ABSTRACT_HTTP_SUCCESS);
-  (void)cah_ffi_modality_op(3, 3, NULL, NULL, NULL, NULL, NULL, NULL, NULL,
-                            &err);
+  ign_rc =
+      cah_ffi_modality_op(3, 3, NULL, NULL, NULL, NULL, NULL, NULL, NULL, &err);
   CHECK(cah_ffi_modality_op(3, 5, &bad_h, NULL, NULL, NULL, NULL, NULL, NULL,
                             &err) != C_ABSTRACT_HTTP_SUCCESS);
   CHECK(cah_ffi_modality_op(3, 2, &bad_h, NULL, NULL, NULL, NULL, NULL, NULL,
@@ -2100,12 +2115,16 @@ static void test_oom_countdown_sweep(uint16_t port) {
                             &err) != C_ABSTRACT_HTTP_SUCCESS);
   CHECK(cah_ffi_modality_op(4, 4, &bus_h, &act_h, NULL, NULL, NULL, &bad_d, "x",
                             &err) != C_ABSTRACT_HTTP_SUCCESS);
-  /* Send NULL payload + cap==0 + overwrite last_payload twice */
+  /* Send NULL payload + cap==0 + realloc OOM + growable payload retention */
   init_desc(&d2, 0u, 0u, 0u);
   CHECK(cah_ffi_modality_op(4, 4, &bus_h, &act_h, NULL, NULL, NULL, &d2, "",
                             &err) == C_ABSTRACT_HTTP_SUCCESS);
   CHECK(cah_ffi_modality_op(4, 4, &bus_h, &act_h, NULL, NULL, NULL, NULL, NULL,
                             &err) == C_ABSTRACT_HTTP_SUCCESS);
+  CHECK(cah_bridge_set_alloc_fail_countdown(2) == C_ABSTRACT_HTTP_SUCCESS);
+  CHECK(cah_ffi_modality_op(4, 4, &bus_h, &act_h, NULL, NULL, NULL, &d1, "m0",
+                            &err) != C_ABSTRACT_HTTP_SUCCESS);
+  CHECK(cah_bridge_set_alloc_fail_countdown(0) == C_ABSTRACT_HTTP_SUCCESS);
   CHECK(cah_ffi_modality_op(4, 4, &bus_h, &act_h, NULL, NULL, NULL, &d1, "m1",
                             &err) == C_ABSTRACT_HTTP_SUCCESS);
   CHECK(cah_ffi_modality_op(4, 4, &bus_h, &act_h, NULL, NULL, NULL, &d1, "m2",
@@ -2184,8 +2203,8 @@ static void test_oom_countdown_sweep(uint16_t port) {
       C_ABSTRACT_HTTP_SUCCESS) {
     struct AbstractHttpIpcPipe *pp = (struct AbstractHttpIpcPipe *)obj;
     uint32_t fake_len = 8u;
-    (void)abstract_http_ipc_write(pp->write_handle, &fake_len,
-                                  sizeof(fake_len));
+    ign_rc =
+        abstract_http_ipc_write(pp->write_handle, &fake_len, sizeof(fake_len));
 #ifdef _WIN32
     _close((int)(intptr_t)pp->write_handle);
 #else
@@ -2311,26 +2330,27 @@ static void test_oom_countdown_sweep(uint16_t port) {
   /* OOM countdown sweep across remaining allocations */
   for (cd = 1; cd <= 6; cd++) {
     CHECK(cah_bridge_set_alloc_fail_countdown(cd) == C_ABSTRACT_HTTP_SUCCESS);
-    (void)cah_ffi_headers_op(1, &hdr_h, NULL, NULL, NULL, NULL, NULL, &err);
-    (void)cah_ffi_cookie_jar_op(1, &jar_h, NULL, NULL, NULL, NULL, &err);
-    (void)cah_ffi_multipart_op(1, &prt_h, NULL, NULL, NULL, NULL, NULL, NULL,
-                               NULL, NULL, &err);
-    (void)cah_ffi_request_op(1, &req_h, 0, NULL, NULL, NULL, NULL, &err);
-    (void)cah_ffi_multi_op(1, &mul_h, NULL, NULL, NULL, &err);
-    (void)cah_ffi_ws_op(1, &ws_h, &cli_h, &req_h, 1, NULL, NULL, NULL, &err);
-    (void)cah_ffi_sse_op(1, &sse_h, &cli_h, &req_h, 0, NULL, NULL, NULL, &err);
-    (void)cah_ffi_modality_op(1, 1, &loop_h, NULL, NULL, NULL, NULL, NULL, NULL,
-                              &err);
-    (void)cah_ffi_modality_op(2, 10, &pol_h, NULL, NULL, NULL, NULL, NULL, NULL,
-                              &err);
-    (void)cah_ffi_modality_op(2, 14, &tls_h, NULL, NULL, NULL, NULL, NULL, NULL,
-                              &err);
-    (void)cah_ffi_modality_op(3, 1, &cor_h, NULL, NULL, NULL, NULL, NULL, NULL,
-                              &err);
-    (void)cah_ffi_modality_op(5, 1, &pip_h, NULL, NULL, NULL, NULL, NULL, NULL,
-                              &err);
-    (void)cah_ffi_modality_op(5, 9, &pip_h, &mtx_h, &cnd_h, NULL, NULL, NULL,
-                              NULL, &err);
+    ign_rc = cah_ffi_headers_op(1, &hdr_h, NULL, NULL, NULL, NULL, NULL, &err);
+    ign_rc = cah_ffi_cookie_jar_op(1, &jar_h, NULL, NULL, NULL, NULL, &err);
+    ign_rc = cah_ffi_multipart_op(1, &prt_h, NULL, NULL, NULL, NULL, NULL, NULL,
+                                  NULL, NULL, &err);
+    ign_rc = cah_ffi_request_op(1, &req_h, 0, NULL, NULL, NULL, NULL, &err);
+    ign_rc = cah_ffi_multi_op(1, &mul_h, NULL, NULL, NULL, &err);
+    ign_rc = cah_ffi_ws_op(1, &ws_h, &cli_h, &req_h, 1, NULL, NULL, NULL, &err);
+    ign_rc =
+        cah_ffi_sse_op(1, &sse_h, &cli_h, &req_h, 0, NULL, NULL, NULL, &err);
+    ign_rc = cah_ffi_modality_op(1, 1, &loop_h, NULL, NULL, NULL, NULL, NULL,
+                                 NULL, &err);
+    ign_rc = cah_ffi_modality_op(2, 10, &pol_h, NULL, NULL, NULL, NULL, NULL,
+                                 NULL, &err);
+    ign_rc = cah_ffi_modality_op(2, 14, &tls_h, NULL, NULL, NULL, NULL, NULL,
+                                 NULL, &err);
+    ign_rc = cah_ffi_modality_op(3, 1, &cor_h, NULL, NULL, NULL, NULL, NULL,
+                                 NULL, &err);
+    ign_rc = cah_ffi_modality_op(5, 1, &pip_h, NULL, NULL, NULL, NULL, NULL,
+                                 NULL, &err);
+    ign_rc = cah_ffi_modality_op(5, 9, &pip_h, &mtx_h, &cnd_h, NULL, NULL, NULL,
+                                 NULL, &err);
     CHECK(cah_bridge_set_alloc_fail_countdown(0) == C_ABSTRACT_HTTP_SUCCESS);
   }
   CHECK(cah_ffi_global_cleanup(&err) == C_ABSTRACT_HTTP_SUCCESS);
@@ -2342,11 +2362,12 @@ static void test_oom_countdown_sweep(uint16_t port) {
     memcpy(comm.magic, "CAHCOM60", 8);
     CHECK(cah_bridge_set_alloc_fail_countdown(cd) == C_ABSTRACT_HTTP_SUCCESS);
     comm.opcode = 1;
-    (void)cah_comm60_exec(&comm);
+    ign_rc = cah_comm60_exec(&comm);
     CHECK(cah_bridge_set_alloc_fail_countdown(0) == C_ABSTRACT_HTTP_SUCCESS);
     comm.opcode = 8;
-    (void)cah_comm60_exec(&comm);
+    ign_rc = cah_comm60_exec(&comm);
   }
+  (void)ign_rc;
   {
     cah_comm60_area_t comm;
     memset(&comm, 0, sizeof(comm));

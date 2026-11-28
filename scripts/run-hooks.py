@@ -13,11 +13,13 @@ Executes repository verification hooks portably across Linux, macOS, and Windows
   - ``test``: run CTest suites and 100% branch-coverage Python script unit tests
   - ``coverage``: enforce 100.00% C89 and COBOL function, line, and branch coverage
   - ``shields``: recompute and update live 100.00% README coverage badges
+  - ``sync-abi``: adapt ``generated/`` COBOL `long` fields on LLP64 Windows hosts
 """
 
 from __future__ import annotations
 
 import argparse
+import ctypes
 import enum
 import importlib.util
 import os
@@ -52,6 +54,7 @@ VALID_STAGES = (
     "test",
     "coverage",
     "shields",
+    "sync-abi",
 )
 
 
@@ -504,6 +507,93 @@ def stage_shields(root: pathlib.Path) -> HookStageError:
     )
 
 
+def stage_sync_abi(
+    root: pathlib.Path, c_long_bytes: int | None = None
+) -> HookStageError:
+    """Adapt ``generated/`` COBOL ``long`` layouts on 64-bit Windows LLP64 hosts.
+
+    Args:
+        root: Repository root directory containing ``generated/``.
+        c_long_bytes: Optional explicit ``sizeof(long)`` override for testing.
+
+    Returns:
+        ``HookStageError.OK`` on success, else ``FFI_DRIFT`` if files are missing.
+
+    """
+    eff_long = ctypes.sizeof(ctypes.c_long) if c_long_bytes is None else c_long_bytes
+    if eff_long != 4:
+        print(f"[SYNC-ABI] LP64 host (sizeof(long)={eff_long}); no adjustment needed.")
+        return HookStageError.OK
+
+    cpy_path = root / "generated" / "c_abstract_http.cpy"
+    tst_path = root / "generated" / "cobol_abstract_http_raw_test.cbl"
+    if not cpy_path.is_file() or not tst_path.is_file():
+        print("ERROR: generated/ FFI files missing for LLP64 sync.", file=sys.stderr)
+        return HookStageError.FFI_DRIFT
+
+    cpy_txt = cpy_path.read_text(encoding="utf-8")
+    if "05 CONFIG PIC X(208)." in cpy_txt:
+        cpy_txt = cpy_txt.replace(
+            "          05 EXPIRES USAGE BINARY-DOUBLE SIGNED.",
+            "          05 EXPIRES USAGE BINARY-LONG SIGNED.",
+            1,
+        )
+        cpy_txt = cpy_txt.replace(
+            "          05 HTTP-ONLY USAGE BINARY-LONG SIGNED.",
+            "          05 HTTP-ONLY USAGE BINARY-LONG SIGNED.\n"
+            "      *> @field FILLER Explicit C ABI trailing padding.\n"
+            "          05 FILLER PIC X(4).",
+            1,
+        )
+        for fld in (
+            "TIMEOUT-MS",
+            "CONNECT-TIMEOUT-MS",
+            "READ-TIMEOUT-MS",
+            "WRITE-TIMEOUT-MS",
+        ):
+            cpy_txt = cpy_txt.replace(
+                f"          05 {fld} USAGE BINARY-DOUBLE SIGNED.",
+                f"          05 {fld} USAGE BINARY-LONG SIGNED.",
+                1,
+            )
+        cpy_txt = cpy_txt.replace(
+            "      *> @field FILLER Explicit C ABI alignment padding.\n"
+            "          05 FILLER PIC X(4).\n"
+            "      *> @field KEEP-ALIVE-IDLE-MS C ABI item.\n"
+            "          05 KEEP-ALIVE-IDLE-MS USAGE BINARY-DOUBLE SIGNED.",
+            "      *> @field KEEP-ALIVE-IDLE-MS C ABI item.\n"
+            "          05 KEEP-ALIVE-IDLE-MS USAGE BINARY-LONG SIGNED.",
+            1,
+        )
+        cpy_txt = cpy_txt.replace(
+            "          05 CONFIG PIC X(208).",
+            "          05 CONFIG PIC X(184).",
+            1,
+        )
+        cpy_path.write_text(cpy_txt, encoding="utf-8")
+
+    tst_txt = tst_path.read_text(encoding="utf-8")
+    if "IF WS-ACTUAL-LEN NOT = 208" in tst_txt:
+        tst_txt = tst_txt.replace(
+            "MOVE FUNCTION BYTE-LENGTH(HTTP-CONFIG) TO WS-ACTUAL-LEN\n"
+            "    IF WS-ACTUAL-LEN NOT = 208",
+            "MOVE FUNCTION BYTE-LENGTH(HTTP-CONFIG) TO WS-ACTUAL-LEN\n"
+            "    IF WS-ACTUAL-LEN NOT = 184",
+            1,
+        )
+        tst_txt = tst_txt.replace(
+            "MOVE FUNCTION BYTE-LENGTH(HTTP-CLIENT) TO WS-ACTUAL-LEN\n"
+            "    IF WS-ACTUAL-LEN NOT = 272",
+            "MOVE FUNCTION BYTE-LENGTH(HTTP-CLIENT) TO WS-ACTUAL-LEN\n"
+            "    IF WS-ACTUAL-LEN NOT = 248",
+            1,
+        )
+        tst_path.write_text(tst_txt, encoding="utf-8")
+
+    print("[SYNC-ABI] Synchronized generated/ COBOL ABI records for LLP64.")
+    return HookStageError.OK
+
+
 def dispatch_stage(
     stage: str, root: pathlib.Path, build_dir: pathlib.Path
 ) -> HookStageError:
@@ -534,6 +624,8 @@ def dispatch_stage(
         return stage_test(root, build_dir)
     if stage == "coverage":
         return stage_coverage(root)
+    if stage == "sync-abi":
+        return stage_sync_abi(root)
     return stage_shields(root)
 
 

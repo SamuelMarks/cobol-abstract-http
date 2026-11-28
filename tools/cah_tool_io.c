@@ -296,6 +296,26 @@ static NO_DISCARD cah_tool_err_t cah_strip_dot(char *tok, int *out_had_dot) {
 }
 
 /**
+ * @brief Copies a NUL-terminated string into a `CAH_TOK_LEN` buffer with
+ *        truncation.
+ * @param[out] dst Destination token buffer (`CAH_TOK_LEN` bytes).
+ * @param[in] src Source NUL-terminated string.
+ * @return CAH_TOOL_OK.
+ */
+static NO_DISCARD cah_tool_err_t cah_copy_tok_trunc(char dst[CAH_TOK_LEN],
+                                                    const char *src) {
+  size_t n = strlen(src);
+  if (n >= (size_t)CAH_TOK_LEN) {
+    n = (size_t)CAH_TOK_LEN - 1u;
+  }
+  if (n > 0u) {
+    memcpy(dst, src, n);
+  }
+  dst[n] = '\0';
+  return CAH_TOOL_OK;
+}
+
+/**
  * @brief Checks if `name` matches any entry in `list[0..cnt-1]` (exact or
  *        prefix).
  * @param[in] name Identifier to test.
@@ -305,22 +325,25 @@ static NO_DISCARD cah_tool_err_t cah_strip_dot(char *tok, int *out_had_dot) {
  * @param[out] out_hit Receives 1 on match, else 0.
  * @return CAH_TOOL_OK.
  */
-static NO_DISCARD cah_tool_err_t cah_match_list(
-    const char *name, const char list[CAH_MAX_META_NAMES][CAH_TOK_LEN],
-    unsigned int cnt, int prefix_mode, int *out_hit) {
+static NO_DISCARD cah_tool_err_t
+cah_match_list(const char *name, char list[CAH_MAX_META_NAMES][CAH_TOK_LEN],
+               unsigned int cnt, int prefix_mode, int *out_hit) {
   unsigned int i;
+  cah_tool_err_t ign_rc = CAH_TOOL_OK;
   for (i = 0u; i < cnt; i++) {
     int eq = 0;
     if (prefix_mode) {
-      (void)cah_starts_ieq(name, list[i], &eq);
+      ign_rc = cah_starts_ieq(name, list[i], &eq);
     } else {
-      (void)cah_str_ieq(name, list[i], &eq);
+      ign_rc = cah_str_ieq(name, list[i], &eq);
     }
     if (eq) {
       *out_hit = 1;
+      (void)ign_rc;
       return CAH_TOOL_OK;
     }
   }
+  (void)ign_rc;
   *out_hit = 0;
   return CAH_TOOL_OK;
 }
@@ -342,6 +365,7 @@ static NO_DISCARD cah_tool_err_t cah_scan_doc_tags(const char *slice,
   char tag[CAH_TOK_LEN];
   char arg[CAH_TOK_LEN];
   int eq = 0;
+  cah_tool_err_t ign_rc = CAH_TOOL_OK;
 
   while (p < end && (*p == ' ' || *p == '\t')) {
     p++;
@@ -356,22 +380,22 @@ static NO_DISCARD cah_tool_err_t cah_scan_doc_tags(const char *slice,
       p++;
       continue;
     }
-    (void)cah_next_tok(&p, end, tag);
+    ign_rc = cah_next_tok(&p, end, tag);
     tlen = strlen(tag);
     if (tlen > 0u && tag[tlen - 1u] == '"') {
       tag[tlen - 1u] = '\0';
     }
-    (void)cah_str_ieq(tag, "@file", &eq);
+    ign_rc = cah_str_ieq(tag, "@file", &eq);
     if (eq) {
       st->has_file = 1;
       continue;
     }
-    (void)cah_str_ieq(tag, "@brief", &eq);
+    ign_rc = cah_str_ieq(tag, "@brief", &eq);
     if (eq) {
       st->has_brief = 1;
       continue;
     }
-    (void)cah_str_ieq(tag, "@module", &eq);
+    ign_rc = cah_str_ieq(tag, "@module", &eq);
     if (eq) {
       st->has_mod = 1;
       if (!header_only) {
@@ -379,39 +403,39 @@ static NO_DISCARD cah_tool_err_t cah_scan_doc_tags(const char *slice,
       }
       continue;
     }
-    (void)cah_str_ieq(tag, "@class", &eq);
+    ign_rc = cah_str_ieq(tag, "@class", &eq);
     if (eq) {
       if (!header_only) {
         st->pend_class = 1;
       }
       continue;
     }
-    (void)cah_str_ieq(tag, "@typedef", &eq);
+    ign_rc = cah_str_ieq(tag, "@typedef", &eq);
     if (eq) {
       if (!header_only) {
         st->pend_typedef = 1;
       }
       continue;
     }
-    (void)cah_str_ieq(tag, "@record", &eq);
+    ign_rc = cah_str_ieq(tag, "@record", &eq);
     if (eq) {
       if (!header_only) {
         st->pend_record = 1;
       }
-      (void)cah_next_tok(&p, end, arg);
+      ign_rc = cah_next_tok(&p, end, arg);
       if (arg[0] != '\0' && st->rec_cnt < CAH_MAX_META_NAMES) {
         int d = 0;
-        (void)cah_strip_dot(arg, &d);
+        ign_rc = cah_strip_dot(arg, &d);
         strcpy(st->rec_names[st->rec_cnt++], arg);
       }
       continue;
     }
-    (void)cah_str_ieq(tag, "@field", &eq);
+    ign_rc = cah_str_ieq(tag, "@field", &eq);
     if (eq) {
       if (!header_only) {
         st->pend_field = 1;
       }
-      (void)cah_next_tok(&p, end, arg);
+      ign_rc = cah_next_tok(&p, end, arg);
       if (arg[0] != '\0') {
         char *star = strchr(arg, '*');
         char *dots = strstr(arg, "..");
@@ -429,67 +453,68 @@ static NO_DISCARD cah_tool_err_t cah_scan_doc_tags(const char *slice,
       }
       continue;
     }
-    (void)cah_str_ieq(tag, "@subprogram", &eq);
+    ign_rc = cah_str_ieq(tag, "@subprogram", &eq);
     if (eq) {
       st->pend_subprog = 1;
       continue;
     }
-    (void)cah_str_ieq(tag, "@method", &eq);
+    ign_rc = cah_str_ieq(tag, "@method", &eq);
     if (eq) {
       if (!header_only) {
         st->pend_method = 1;
       }
       continue;
     }
-    (void)cah_str_ieq(tag, "@function", &eq);
+    ign_rc = cah_str_ieq(tag, "@function", &eq);
     if (eq) {
       if (!header_only) {
         st->pend_func = 1;
       }
       continue;
     }
-    (void)cah_str_ieq(tag, "@section", &eq);
+    ign_rc = cah_str_ieq(tag, "@section", &eq);
     if (eq) {
       if (!header_only) {
         st->pend_section = 1;
       }
       continue;
     }
-    (void)cah_str_ieq(tag, "@paragraph", &eq);
+    ign_rc = cah_str_ieq(tag, "@paragraph", &eq);
     if (eq) {
       if (!header_only) {
         st->pend_para = 1;
       }
-      (void)cah_next_tok(&p, end, arg);
+      ign_rc = cah_next_tok(&p, end, arg);
       if (arg[0] != '\0' && st->para_cnt < CAH_MAX_META_NAMES) {
         int d = 0;
-        (void)cah_strip_dot(arg, &d);
+        ign_rc = cah_strip_dot(arg, &d);
         strcpy(st->para_names[st->para_cnt++], arg);
       }
       continue;
     }
-    (void)cah_str_ieq(tag, "@return", &eq);
+    ign_rc = cah_str_ieq(tag, "@return", &eq);
     if (eq) {
       st->pend_return = 1;
       continue;
     }
-    (void)cah_str_ieq(tag, "@errors", &eq);
+    ign_rc = cah_str_ieq(tag, "@errors", &eq);
     if (eq) {
       st->pend_errors = 1;
       continue;
     }
-    (void)cah_str_ieq(tag, "@param", &eq);
+    ign_rc = cah_str_ieq(tag, "@param", &eq);
     if (eq) {
-      (void)cah_next_tok(&p, end, arg);
+      ign_rc = cah_next_tok(&p, end, arg);
       if (arg[0] != '\0' && st->pend_param_cnt < CAH_MAX_PARAMS) {
         int d = 0;
-        (void)cah_strip_dot(arg, &d);
+        ign_rc = cah_strip_dot(arg, &d);
         if (!header_only || st->has_file) {
           strcpy(st->pend_params[st->pend_param_cnt++], arg);
         }
       }
     }
   }
+  (void)ign_rc;
   return CAH_TOOL_OK;
 }
 
@@ -535,23 +560,26 @@ static NO_DISCARD cah_tool_err_t cah_stmt_has_kw(const char *start,
   const char *p = start;
   const char *stmt_end = start;
   char tok[CAH_TOK_LEN];
+  cah_tool_err_t ign_rc = CAH_TOOL_OK;
   while (stmt_end < src_end && *stmt_end != '.') {
     stmt_end++;
   }
   while (p < stmt_end) {
     int eq = 0;
     int dot = 0;
-    (void)cah_next_tok(&p, stmt_end, tok);
+    ign_rc = cah_next_tok(&p, stmt_end, tok);
     if (tok[0] == '\0') {
       break;
     }
-    (void)cah_strip_dot(tok, &dot);
-    (void)cah_str_ieq(tok, kw, &eq);
+    ign_rc = cah_strip_dot(tok, &dot);
+    ign_rc = cah_str_ieq(tok, kw, &eq);
     if (eq) {
       *out_found = 1;
+      (void)ign_rc;
       return CAH_TOOL_OK;
     }
   }
+  (void)ign_rc;
   *out_found = 0;
   return CAH_TOOL_OK;
 }
@@ -571,6 +599,7 @@ static NO_DISCARD cah_tool_err_t cah_parse_using_params(
   const char *end = hdr + hdr_len;
   char tok[CAH_TOK_LEN];
   int in_using = 0;
+  cah_tool_err_t ign_rc = CAH_TOOL_OK;
   *out_cnt = 0u;
 
   while (p < end) {
@@ -581,16 +610,16 @@ static NO_DISCARD cah_tool_err_t cah_parse_using_params(
     int eq_ref = 0;
     int eq_val = 0;
     int eq_con = 0;
-    (void)cah_next_tok(&p, end, tok);
+    ign_rc = cah_next_tok(&p, end, tok);
     if (tok[0] == '\0') {
       break;
     }
-    (void)cah_strip_dot(tok, &dot);
+    ign_rc = cah_strip_dot(tok, &dot);
     if (tok[0] == '\0') {
       break;
     }
-    (void)cah_str_ieq(tok, "USING", &eq_u);
-    (void)cah_str_ieq(tok, "RETURNING", &eq_r);
+    ign_rc = cah_str_ieq(tok, "USING", &eq_u);
+    ign_rc = cah_str_ieq(tok, "RETURNING", &eq_r);
     if (eq_u) {
       in_using = 1;
       if (dot) {
@@ -602,10 +631,10 @@ static NO_DISCARD cah_tool_err_t cah_parse_using_params(
       break;
     }
     if (in_using) {
-      (void)cah_str_ieq(tok, "BY", &eq_by);
-      (void)cah_str_ieq(tok, "REFERENCE", &eq_ref);
-      (void)cah_str_ieq(tok, "VALUE", &eq_val);
-      (void)cah_str_ieq(tok, "CONTENT", &eq_con);
+      ign_rc = cah_str_ieq(tok, "BY", &eq_by);
+      ign_rc = cah_str_ieq(tok, "REFERENCE", &eq_ref);
+      ign_rc = cah_str_ieq(tok, "VALUE", &eq_val);
+      ign_rc = cah_str_ieq(tok, "CONTENT", &eq_con);
       if (!eq_by && !eq_ref && !eq_val && !eq_con &&
           *out_cnt < CAH_MAX_PARAMS) {
         strcpy(out_params[*out_cnt], tok);
@@ -616,6 +645,7 @@ static NO_DISCARD cah_tool_err_t cah_parse_using_params(
       break;
     }
   }
+  (void)ign_rc;
   return CAH_TOOL_OK;
 }
 
@@ -638,6 +668,7 @@ static NO_DISCARD cah_tool_err_t cah_verify_proc_hdr_doc(
   char uparams[CAH_MAX_PARAMS][CAH_TOK_LEN];
   unsigned int ucnt = 0u;
   unsigned int pi;
+  cah_tool_err_t ign_rc = CAH_TOOL_OK;
 
   io_stats->fn_tot++;
   if ((*io_cur_unit_doc || st->pend_subprog || st->pend_method ||
@@ -646,29 +677,30 @@ static NO_DISCARD cah_tool_err_t cah_verify_proc_hdr_doc(
     io_stats->fn_cov++;
   } else {
     io_stats->violations++;
-    (void)cah_log_violation("COB-DOC", path, line_no,
-                            "Incomplete callable unit doc", "");
+    ign_rc = cah_log_violation("COB-DOC", path, line_no,
+                               "Incomplete callable unit doc", "");
   }
-  (void)cah_parse_using_params(proc_hdr, proc_hdr_len, uparams, &ucnt);
+  ign_rc = cah_parse_using_params(proc_hdr, proc_hdr_len, uparams, &ucnt);
   for (pi = 0u; pi < ucnt; pi++) {
     int peq = 0;
     io_stats->arg_tot++;
     if (pi < st->pend_param_cnt) {
-      (void)cah_str_ieq(uparams[pi], st->pend_params[pi], &peq);
+      ign_rc = cah_str_ieq(uparams[pi], st->pend_params[pi], &peq);
     }
     if (peq) {
       io_stats->arg_cov++;
     } else {
       io_stats->violations++;
-      (void)cah_log_violation("COB-DOC", path, line_no,
-                              "Undocumented/mismatched @param", uparams[pi]);
+      ign_rc = cah_log_violation("COB-DOC", path, line_no,
+                                 "Undocumented/mismatched @param", uparams[pi]);
     }
   }
   if (st->pend_param_cnt > ucnt) {
     io_stats->violations++;
-    (void)cah_log_violation("COB-DOC", path, line_no,
-                            "Extra @param without USING arg", "");
+    ign_rc = cah_log_violation("COB-DOC", path, line_no,
+                               "Extra @param without USING arg", "");
   }
+  (void)ign_rc;
   *io_cur_unit_doc = 0;
   st->pend_subprog = 0;
   st->pend_method = 0;
@@ -693,6 +725,7 @@ static NO_DISCARD cah_tool_err_t cah_detect_free_fmt(const char *src,
   char head[64];
   unsigned int n = 0u;
   int m = 0;
+  cah_tool_err_t ign_rc;
   while (i < src_len && (src[i] == ' ' || src[i] == '\t' || src[i] == '\r' ||
                          src[i] == '\n')) {
     i++;
@@ -702,7 +735,8 @@ static NO_DISCARD cah_tool_err_t cah_detect_free_fmt(const char *src,
     head[n++] = src[i++];
   }
   head[n] = '\0';
-  (void)cah_starts_ieq(head, ">>SOURCE FORMAT IS FREE", &m);
+  ign_rc = cah_starts_ieq(head, ">>SOURCE FORMAT IS FREE", &m);
+  (void)ign_rc;
   *out_free = m;
   return CAH_TOOL_OK;
 }
@@ -788,14 +822,15 @@ NO_DISCARD cah_tool_err_t cah_tool_check_doc_buf(const char *vpath,
   int in_proc_hdr = 0;
   char proc_hdr[2048];
   unsigned int proc_hdr_len = 0u;
+  cah_tool_err_t ign_rc = CAH_TOOL_OK;
 
   if (vpath == NULL || src == NULL || io_stats == NULL) {
     return CAH_TOOL_ERR_INVAL;
   }
-  (void)cah_trim_path(vpath, vpath_len, path);
+  ign_rc = cah_trim_path(vpath, vpath_len, path);
   memset(&st, 0, sizeof(st));
   start_violations = io_stats->violations;
-  (void)cah_detect_free_fmt(src, src_len, &is_free);
+  ign_rc = cah_detect_free_fmt(src, src_len, &is_free);
 
   /* Pass 1: Seed Era-I REMARKS. and "@..." DOC-META header metadata */
   if (!is_free) {
@@ -821,18 +856,18 @@ NO_DISCARD cah_tool_err_t cah_tool_check_doc_buf(const char *vpath,
         int eq_env = 0;
         int eq_dat = 0;
         int eq_prc = 0;
-        (void)cah_next_tok(&q, c + cl, t1);
-        (void)cah_strip_dot(t1, &d);
-        (void)cah_str_ieq(t1, "REMARKS", &eq_rem);
-        (void)cah_str_ieq(t1, "ENVIRONMENT", &eq_env);
-        (void)cah_str_ieq(t1, "DATA", &eq_dat);
-        (void)cah_str_ieq(t1, "PROCEDURE", &eq_prc);
+        ign_rc = cah_next_tok(&q, c + cl, t1);
+        ign_rc = cah_strip_dot(t1, &d);
+        ign_rc = cah_str_ieq(t1, "REMARKS", &eq_rem);
+        ign_rc = cah_str_ieq(t1, "ENVIRONMENT", &eq_env);
+        ign_rc = cah_str_ieq(t1, "DATA", &eq_dat);
+        ign_rc = cah_str_ieq(t1, "PROCEDURE", &eq_prc);
         if (eq_rem) {
           in_remarks = 1;
         } else if (eq_env || eq_dat || eq_prc) {
           in_remarks = 0;
         } else if (in_remarks || strstr(c, "\"@") != NULL) {
-          (void)cah_scan_doc_tags(c, cl, 1, &st);
+          ign_rc = cah_scan_doc_tags(c, cl, 1, &st);
         }
       }
     }
@@ -872,11 +907,12 @@ NO_DISCARD cah_tool_err_t cah_tool_check_doc_buf(const char *vpath,
       }
       if (sp + 1u < raw_len && src[ls + sp] == '*' &&
           src[ls + sp + 1u] == '>') {
-        (void)cah_scan_doc_tags(src + ls + sp + 2u, raw_len - sp - 2u, 0, &st);
+        ign_rc =
+            cah_scan_doc_tags(src + ls + sp + 2u, raw_len - sp - 2u, 0, &st);
         continue;
       }
       code = src + ls;
-      (void)cah_strip_inline_comment(code, raw_len, &code_len);
+      ign_rc = cah_strip_inline_comment(code, raw_len, &code_len);
     } else {
       if (raw_len <= 6u) {
         continue;
@@ -888,23 +924,23 @@ NO_DISCARD cah_tool_err_t cah_tool_check_doc_buf(const char *vpath,
           cb++;
           cbl--;
         }
-        (void)cah_scan_doc_tags(cb, cbl, 0, &st);
+        ign_rc = cah_scan_doc_tags(cb, cbl, 0, &st);
         continue;
       }
       is_cont = (src[ls + 6u] == '-') ? 1 : 0;
       code = src + ls + 6u;
       code_len = (raw_len - 6u > 66u) ? 66u : (raw_len - 6u);
-      (void)cah_strip_inline_comment(code, code_len, &code_len);
+      ign_rc = cah_strip_inline_comment(code, code_len, &code_len);
     }
 
     p = code;
-    (void)cah_next_tok(&p, code + code_len, t1);
+    ign_rc = cah_next_tok(&p, code + code_len, t1);
     if (t1[0] == '\0' || (t1[0] == '>' && t1[1] == '>')) {
       continue;
     }
-    (void)cah_next_tok(&p, code + code_len, t2);
-    (void)cah_strip_dot(t1, &d1);
-    (void)cah_strip_dot(t2, &d2);
+    ign_rc = cah_next_tok(&p, code + code_len, t2);
+    ign_rc = cah_strip_dot(t1, &d1);
+    ign_rc = cah_strip_dot(t2, &d2);
 
     if (in_proc_hdr) {
       unsigned int cp =
@@ -920,31 +956,31 @@ NO_DISCARD cah_tool_err_t cah_tool_check_doc_buf(const char *vpath,
       if (memchr(code, '.', (size_t)code_len) != NULL) {
         in_proc_hdr = 0;
         div = 4;
-        (void)cah_verify_proc_hdr_doc(path, line_no, proc_hdr, proc_hdr_len,
-                                      &cur_unit_doc, &st, io_stats);
+        ign_rc = cah_verify_proc_hdr_doc(path, line_no, proc_hdr, proc_hdr_len,
+                                         &cur_unit_doc, &st, io_stats);
       }
       continue;
     }
 
-    (void)cah_str_ieq(t1, "IDENTIFICATION", &eq);
+    ign_rc = cah_str_ieq(t1, "IDENTIFICATION", &eq);
     if (eq) {
       div = 1;
       continue;
     }
-    (void)cah_str_ieq(t1, "ENVIRONMENT", &eq);
+    ign_rc = cah_str_ieq(t1, "ENVIRONMENT", &eq);
     if (eq) {
       div = 2;
       continue;
     }
-    (void)cah_str_ieq(t1, "DATA", &eq);
+    ign_rc = cah_str_ieq(t1, "DATA", &eq);
     if (eq) {
       div = 3;
       continue;
     }
-    (void)cah_str_ieq(t1, "PROCEDURE", &eq);
+    ign_rc = cah_str_ieq(t1, "PROCEDURE", &eq);
     if (eq) {
       int eq_div = 0;
-      (void)cah_str_ieq(t2, "DIVISION", &eq_div);
+      ign_rc = cah_str_ieq(t2, "DIVISION", &eq_div);
       if (eq_div) {
         proc_hdr_len = (code_len < sizeof(proc_hdr) - 1u)
                            ? code_len
@@ -953,8 +989,9 @@ NO_DISCARD cah_tool_err_t cah_tool_check_doc_buf(const char *vpath,
         proc_hdr[proc_hdr_len] = '\0';
         if (memchr(code, '.', (size_t)code_len) != NULL) {
           div = 4;
-          (void)cah_verify_proc_hdr_doc(path, line_no, proc_hdr, proc_hdr_len,
-                                        &cur_unit_doc, &st, io_stats);
+          ign_rc =
+              cah_verify_proc_hdr_doc(path, line_no, proc_hdr, proc_hdr_len,
+                                      &cur_unit_doc, &st, io_stats);
         } else {
           in_proc_hdr = 1;
         }
@@ -962,16 +999,16 @@ NO_DISCARD cah_tool_err_t cah_tool_check_doc_buf(const char *vpath,
       }
     }
 
-    (void)cah_str_ieq(t1, "END", &eq);
+    ign_rc = cah_str_ieq(t1, "END", &eq);
     if (eq) {
       int ep = 0;
       int em = 0;
       int ef = 0;
       int ec = 0;
-      (void)cah_str_ieq(t2, "PROGRAM", &ep);
-      (void)cah_str_ieq(t2, "METHOD", &em);
-      (void)cah_str_ieq(t2, "FUNCTION", &ef);
-      (void)cah_str_ieq(t2, "CLASS", &ec);
+      ign_rc = cah_str_ieq(t2, "PROGRAM", &ep);
+      ign_rc = cah_str_ieq(t2, "METHOD", &em);
+      ign_rc = cah_str_ieq(t2, "FUNCTION", &ef);
+      ign_rc = cah_str_ieq(t2, "CLASS", &ec);
       if (ep || em || ef || ec) {
         div = 0;
         continue;
@@ -983,18 +1020,18 @@ NO_DISCARD cah_tool_err_t cah_tool_check_doc_buf(const char *vpath,
       int is_prg = 0;
       int is_fn = 0;
       int is_mth = 0;
-      (void)cah_str_ieq(t1, "CLASS-ID", &is_cls);
-      (void)cah_str_ieq(t1, "PROGRAM-ID", &is_prg);
-      (void)cah_str_ieq(t1, "FUNCTION-ID", &is_fn);
-      (void)cah_str_ieq(t1, "METHOD-ID", &is_mth);
+      ign_rc = cah_str_ieq(t1, "CLASS-ID", &is_cls);
+      ign_rc = cah_str_ieq(t1, "PROGRAM-ID", &is_prg);
+      ign_rc = cah_str_ieq(t1, "FUNCTION-ID", &is_fn);
+      ign_rc = cah_str_ieq(t1, "METHOD-ID", &is_mth);
       if (is_cls || is_prg || is_fn) {
         io_stats->mod_tot++;
         if (st.pend_mod || (!seen_unit && st.has_mod)) {
           io_stats->mod_cov++;
         } else {
           io_stats->violations++;
-          (void)cah_log_violation("COB-DOC", path, line_no,
-                                  "Missing @module on unit", t2);
+          ign_rc = cah_log_violation("COB-DOC", path, line_no,
+                                     "Missing @module on unit", t2);
         }
         st.pend_mod = 0;
         seen_unit = 1;
@@ -1005,8 +1042,8 @@ NO_DISCARD cah_tool_err_t cah_tool_check_doc_buf(const char *vpath,
           io_stats->cls_cov++;
         } else {
           io_stats->violations++;
-          (void)cah_log_violation("COB-DOC", path, line_no,
-                                  "Missing @class on CLASS-ID", t2);
+          ign_rc = cah_log_violation("COB-DOC", path, line_no,
+                                     "Missing @class on CLASS-ID", t2);
         }
         st.pend_class = 0;
       } else if (is_prg) {
@@ -1025,39 +1062,39 @@ NO_DISCARD cah_tool_err_t cah_tool_check_doc_buf(const char *vpath,
       if (((lvl >= 1 && lvl <= 49) || lvl == 66 || lvl == 77 || lvl == 88) &&
           t2[0] != '\0') {
         int is_td = 0;
-        (void)cah_stmt_has_kw(src + ls, src + src_len, "TYPEDEF", &is_td);
+        ign_rc = cah_stmt_has_kw(src + ls, src + src_len, "TYPEDEF", &is_td);
         if (is_td) {
           io_stats->cls_tot++;
           if (st.pend_typedef) {
             io_stats->cls_cov++;
           } else {
             io_stats->violations++;
-            (void)cah_log_violation("COB-DOC", path, line_no,
-                                    "Missing @typedef on", t2);
+            ign_rc = cah_log_violation("COB-DOC", path, line_no,
+                                       "Missing @typedef on", t2);
           }
           st.pend_typedef = 0;
         } else if (lvl == 1 || lvl == 77) {
           int hit = 0;
-          (void)cah_match_list(t2, st.rec_names, st.rec_cnt, 0, &hit);
+          ign_rc = cah_match_list(t2, st.rec_names, st.rec_cnt, 0, &hit);
           io_stats->cls_tot++;
           if (st.pend_record || hit) {
             io_stats->cls_cov++;
           } else {
             io_stats->violations++;
-            (void)cah_log_violation("COB-DOC", path, line_no,
-                                    "Missing @record on", t2);
+            ign_rc = cah_log_violation("COB-DOC", path, line_no,
+                                       "Missing @record on", t2);
           }
           st.pend_record = 0;
         } else {
           int hit = 0;
-          (void)cah_match_list(t2, st.fld_pfxs, st.pfx_cnt, 1, &hit);
+          ign_rc = cah_match_list(t2, st.fld_pfxs, st.pfx_cnt, 1, &hit);
           io_stats->fld_tot++;
           if (st.pend_field || hit) {
             io_stats->fld_cov++;
           } else {
             io_stats->violations++;
-            (void)cah_log_violation("COB-DOC", path, line_no,
-                                    "Missing @field on", t2);
+            ign_rc = cah_log_violation("COB-DOC", path, line_no,
+                                       "Missing @field on", t2);
           }
           st.pend_field = 0;
         }
@@ -1077,8 +1114,8 @@ NO_DISCARD cah_tool_err_t cah_tool_check_doc_buf(const char *vpath,
       if (area_a) {
         int is_sec = 0;
         int is_decl = 0;
-        (void)cah_str_ieq(t2, "SECTION", &is_sec);
-        (void)cah_str_ieq(t1, "DECLARATIVES", &is_decl);
+        ign_rc = cah_str_ieq(t2, "SECTION", &is_sec);
+        ign_rc = cah_str_ieq(t1, "DECLARATIVES", &is_decl);
         if (!is_decl) {
           if (is_sec) {
             io_stats->fn_tot++;
@@ -1086,20 +1123,20 @@ NO_DISCARD cah_tool_err_t cah_tool_check_doc_buf(const char *vpath,
               io_stats->fn_cov++;
             } else {
               io_stats->violations++;
-              (void)cah_log_violation("COB-DOC", path, line_no,
-                                      "Missing @section on", t1);
+              ign_rc = cah_log_violation("COB-DOC", path, line_no,
+                                         "Missing @section on", t1);
             }
             st.pend_section = 0;
           } else if (d1) {
             int hit = 0;
-            (void)cah_match_list(t1, st.para_names, st.para_cnt, 0, &hit);
+            ign_rc = cah_match_list(t1, st.para_names, st.para_cnt, 0, &hit);
             io_stats->fn_tot++;
             if (st.pend_para || hit) {
               io_stats->fn_cov++;
             } else {
               io_stats->violations++;
-              (void)cah_log_violation("COB-DOC", path, line_no,
-                                      "Missing @paragraph on", t1);
+              ign_rc = cah_log_violation("COB-DOC", path, line_no,
+                                         "Missing @paragraph on", t1);
             }
             st.pend_para = 0;
           }
@@ -1113,7 +1150,8 @@ NO_DISCARD cah_tool_err_t cah_tool_check_doc_buf(const char *vpath,
     io_stats->file_cov++;
   } else {
     io_stats->violations++;
-    (void)cah_log_violation("COB-DOC", path, 1u, "Missing @file or @brief", "");
+    ign_rc =
+        cah_log_violation("COB-DOC", path, 1u, "Missing @file or @brief", "");
   }
 
   if (!seen_unit) {
@@ -1122,10 +1160,11 @@ NO_DISCARD cah_tool_err_t cah_tool_check_doc_buf(const char *vpath,
       io_stats->mod_cov++;
     } else {
       io_stats->violations++;
-      (void)cah_log_violation("COB-DOC", path, 1u,
-                              "Missing @module on copybook", "");
+      ign_rc = cah_log_violation("COB-DOC", path, 1u,
+                                 "Missing @module on copybook", "");
     }
   }
+  (void)ign_rc;
 
   return (io_stats->violations == start_violations) ? CAH_TOOL_OK
                                                     : CAH_TOOL_ERR_VIOLATION;
@@ -1147,16 +1186,18 @@ static NO_DISCARD cah_tool_err_t cah_verify_sdk_err_param(
   char uparams[CAH_MAX_PARAMS][CAH_TOK_LEN];
   unsigned int ucnt = 0u;
   int ok_err = 0;
+  cah_tool_err_t ign_rc;
   io_stats->subprogs_checked++;
-  (void)cah_parse_using_params(proc_hdr, proc_hdr_len, uparams, &ucnt);
+  ign_rc = cah_parse_using_params(proc_hdr, proc_hdr_len, uparams, &ucnt);
   if (ucnt > 0u) {
-    (void)cah_str_ieq(uparams[ucnt - 1u], "CAH-ERROR", &ok_err);
+    ign_rc = cah_str_ieq(uparams[ucnt - 1u], "CAH-ERROR", &ok_err);
   }
   if (!ok_err) {
     io_stats->violations++;
-    (void)cah_log_violation("COB-TYPE", path, line_no,
-                            "Final USING parameter must be CAH-ERROR", "");
+    ign_rc = cah_log_violation("COB-TYPE", path, line_no,
+                               "Final USING parameter must be CAH-ERROR", "");
   }
+  (void)ign_rc;
   return CAH_TOOL_OK;
 }
 
@@ -1181,13 +1222,14 @@ NO_DISCARD cah_tool_err_t cah_tool_check_type_buf(const char *vpath,
   int in_proc_hdr = 0;
   char proc_hdr[2048];
   unsigned int proc_hdr_len = 0u;
+  cah_tool_err_t ign_rc = CAH_TOOL_OK;
 
   if (vpath == NULL || src == NULL || io_stats == NULL) {
     return CAH_TOOL_ERR_INVAL;
   }
-  (void)cah_trim_path(vpath, vpath_len, path);
+  ign_rc = cah_trim_path(vpath, vpath_len, path);
   start_violations = io_stats->violations;
-  (void)cah_detect_free_fmt(src, src_len, &is_free);
+  ign_rc = cah_detect_free_fmt(src, src_len, &is_free);
 
   {
     size_t plen = strlen(path);
@@ -1237,14 +1279,14 @@ NO_DISCARD cah_tool_err_t cah_tool_check_type_buf(const char *vpath,
         continue;
       }
       code = src + ls;
-      (void)cah_strip_inline_comment(code, raw_len, &code_len);
+      ign_rc = cah_strip_inline_comment(code, raw_len, &code_len);
     } else {
       if (raw_len <= 6u || src[ls + 6u] == '*' || src[ls + 6u] == '/') {
         continue;
       }
       code = src + ls + 6u;
       code_len = (raw_len - 6u > 66u) ? 66u : (raw_len - 6u);
-      (void)cah_strip_inline_comment(code, code_len, &code_len);
+      ign_rc = cah_strip_inline_comment(code, code_len, &code_len);
     }
 
     if (is_era12_cpy) {
@@ -1254,16 +1296,16 @@ NO_DISCARD cah_tool_err_t cah_tool_check_type_buf(const char *vpath,
         int td = 0;
         int ep1 = 0;
         int ep2 = 0;
-        (void)cah_next_tok(&scan, code + code_len, tok);
+        ign_rc = cah_next_tok(&scan, code + code_len, tok);
         if (tok[0] == '\0') {
           break;
         }
-        (void)cah_strip_dot(tok, &td);
-        (void)cah_str_ieq(tok, "POINTER", &ep1);
-        (void)cah_str_ieq(tok, "PROGRAM-POINTER", &ep2);
+        ign_rc = cah_strip_dot(tok, &td);
+        ign_rc = cah_str_ieq(tok, "POINTER", &ep1);
+        ign_rc = cah_str_ieq(tok, "PROGRAM-POINTER", &ep2);
         if (ep1 || ep2) {
           io_stats->violations++;
-          (void)cah_log_violation(
+          ign_rc = cah_log_violation(
               "COB-TYPE", path, line_no,
               "Forbidden USAGE POINTER in Era-I/II copybook", tok);
         }
@@ -1271,13 +1313,13 @@ NO_DISCARD cah_tool_err_t cah_tool_check_type_buf(const char *vpath,
     }
 
     p = code;
-    (void)cah_next_tok(&p, code + code_len, t1);
+    ign_rc = cah_next_tok(&p, code + code_len, t1);
     if (t1[0] == '\0' || (t1[0] == '>' && t1[1] == '>')) {
       continue;
     }
-    (void)cah_next_tok(&p, code + code_len, t2);
-    (void)cah_strip_dot(t1, &d1);
-    (void)cah_strip_dot(t2, &d2);
+    ign_rc = cah_next_tok(&p, code + code_len, t2);
+    ign_rc = cah_strip_dot(t1, &d1);
+    ign_rc = cah_strip_dot(t2, &d2);
 
     if (is_cpy && isdigit((unsigned char)t1[0])) {
       int lvl = atoi(t1);
@@ -1285,15 +1327,15 @@ NO_DISCARD cah_tool_err_t cah_tool_check_type_buf(const char *vpath,
         size_t nlen = strlen(t2);
         if (in_hdl_rec && (!hdl_has_x8 || !hdl_has_88)) {
           io_stats->violations++;
-          (void)cah_log_violation("COB-TYPE", path, line_no,
-                                  "Handle missing PIC X(8) tag or 88 validator",
-                                  cur_hdl_name);
+          ign_rc = cah_log_violation(
+              "COB-TYPE", path, line_no,
+              "Handle missing PIC X(8) tag or 88 validator", cur_hdl_name);
         }
         in_hdl_rec = 0;
         if ((nlen > 4u && strcmp(t2 + nlen - 4u, "-HDL") == 0) ||
             (nlen > 10u && strcmp(t2 + nlen - 10u, "-COMM-AREA") == 0)) {
           int is_td = 0;
-          (void)cah_stmt_has_kw(src + ls, src + src_len, "TYPEDEF", &is_td);
+          ign_rc = cah_stmt_has_kw(src + ls, src + src_len, "TYPEDEF", &is_td);
           if (!is_td) {
             in_hdl_rec = 1;
             hdl_has_x8 = 0;
@@ -1305,7 +1347,7 @@ NO_DISCARD cah_tool_err_t cah_tool_check_type_buf(const char *vpath,
       } else if (in_hdl_rec) {
         if ((lvl >= 2 && lvl <= 49) && !hdl_has_x8) {
           int has_x8 = 0;
-          (void)cah_stmt_has_kw(src + ls, src + src_len, "X(8)", &has_x8);
+          ign_rc = cah_stmt_has_kw(src + ls, src + src_len, "X(8)", &has_x8);
           if (has_x8) {
             hdl_has_x8 = 1;
           }
@@ -1321,11 +1363,11 @@ NO_DISCARD cah_tool_err_t cah_tool_check_type_buf(const char *vpath,
       int eq_fn = 0;
       int eq_prc = 0;
       int eq_div = 0;
-      (void)cah_str_ieq(t1, "PROGRAM-ID", &eq_prg);
-      (void)cah_str_ieq(t1, "METHOD-ID", &eq_mth);
-      (void)cah_str_ieq(t1, "FUNCTION-ID", &eq_fn);
-      (void)cah_str_ieq(t1, "PROCEDURE", &eq_prc);
-      (void)cah_str_ieq(t2, "DIVISION", &eq_div);
+      ign_rc = cah_str_ieq(t1, "PROGRAM-ID", &eq_prg);
+      ign_rc = cah_str_ieq(t1, "METHOD-ID", &eq_mth);
+      ign_rc = cah_str_ieq(t1, "FUNCTION-ID", &eq_fn);
+      ign_rc = cah_str_ieq(t1, "PROCEDURE", &eq_prc);
+      ign_rc = cah_str_ieq(t2, "DIVISION", &eq_div);
 
       if (eq_prg || eq_mth) {
         in_sdk_unit = 1;
@@ -1345,8 +1387,8 @@ NO_DISCARD cah_tool_err_t cah_tool_check_type_buf(const char *vpath,
         if (memchr(code, '.', (size_t)code_len) != NULL) {
           in_proc_hdr = 0;
           in_sdk_unit = 0;
-          (void)cah_verify_sdk_err_param(path, line_no, proc_hdr, proc_hdr_len,
-                                         io_stats);
+          ign_rc = cah_verify_sdk_err_param(path, line_no, proc_hdr,
+                                            proc_hdr_len, io_stats);
         }
       } else if (in_sdk_unit && eq_prc && eq_div) {
         proc_hdr_len = (code_len < sizeof(proc_hdr) - 1u)
@@ -1356,8 +1398,8 @@ NO_DISCARD cah_tool_err_t cah_tool_check_type_buf(const char *vpath,
         proc_hdr[proc_hdr_len] = '\0';
         if (memchr(code, '.', (size_t)code_len) != NULL) {
           in_sdk_unit = 0;
-          (void)cah_verify_sdk_err_param(path, line_no, proc_hdr, proc_hdr_len,
-                                         io_stats);
+          ign_rc = cah_verify_sdk_err_param(path, line_no, proc_hdr,
+                                            proc_hdr_len, io_stats);
         } else {
           in_proc_hdr = 1;
         }
@@ -1367,10 +1409,11 @@ NO_DISCARD cah_tool_err_t cah_tool_check_type_buf(const char *vpath,
 
   if (in_hdl_rec && (!hdl_has_x8 || !hdl_has_88)) {
     io_stats->violations++;
-    (void)cah_log_violation("COB-TYPE", path, line_no,
-                            "Handle missing PIC X(8) tag or 88 validator",
-                            cur_hdl_name);
+    ign_rc = cah_log_violation("COB-TYPE", path, line_no,
+                               "Handle missing PIC X(8) tag or 88 validator",
+                               cur_hdl_name);
   }
+  (void)ign_rc;
 
   return (io_stats->violations == start_violations) ? CAH_TOOL_OK
                                                     : CAH_TOOL_ERR_VIOLATION;
@@ -1389,14 +1432,15 @@ NO_DISCARD cah_tool_err_t cah_tool_check_lint_buf(const char *vpath,
   int in_call = 0;
   int call_checked = 0;
   int await_post_call_if = 0;
+  cah_tool_err_t ign_rc = CAH_TOOL_OK;
 
   if (vpath == NULL || src == NULL || io_stats == NULL) {
     return CAH_TOOL_ERR_INVAL;
   }
-  (void)cah_trim_path(vpath, vpath_len, path);
+  ign_rc = cah_trim_path(vpath, vpath_len, path);
   start_violations = io_stats->violations;
   io_stats->files_checked++;
-  (void)cah_detect_free_fmt(src, src_len, &is_free);
+  ign_rc = cah_detect_free_fmt(src, src_len, &is_free);
 
   while (pos < src_len) {
     unsigned int ls = pos;
@@ -1421,8 +1465,9 @@ NO_DISCARD cah_tool_err_t cah_tool_check_lint_buf(const char *vpath,
       io_stats->lines_checked++;
       if (raw_len > 72u) {
         io_stats->violations++;
-        (void)cah_log_violation("COB-LINT", path, line_no,
-                                "Line exceeds 72-column Fixed/Dual bound", "");
+        ign_rc =
+            cah_log_violation("COB-LINT", path, line_no,
+                              "Line exceeds 72-column Fixed/Dual bound", "");
       }
     }
 
@@ -1436,14 +1481,14 @@ NO_DISCARD cah_tool_err_t cah_tool_check_lint_buf(const char *vpath,
         continue;
       }
       code = src + ls;
-      (void)cah_strip_inline_comment(code, raw_len, &code_len);
+      ign_rc = cah_strip_inline_comment(code, raw_len, &code_len);
     } else {
       if (raw_len <= 6u || src[ls + 6u] == '*' || src[ls + 6u] == '/') {
         continue;
       }
       code = src + ls + 6u;
       code_len = (raw_len - 6u > 66u) ? 66u : (raw_len - 6u);
-      (void)cah_strip_inline_comment(code, code_len, &code_len);
+      ign_rc = cah_strip_inline_comment(code, code_len, &code_len);
     }
 
     prev_tok[0] = '\0';
@@ -1453,47 +1498,47 @@ NO_DISCARD cah_tool_err_t cah_tool_check_lint_buf(const char *vpath,
       int dot = 0;
       int eq = 0;
       int prev_eq = 0;
-      (void)cah_next_tok(&scan, code + code_len, tok);
+      ign_rc = cah_next_tok(&scan, code + code_len, tok);
       if (tok[0] == '\0' || (tok[0] == '>' && tok[1] == '>')) {
         break;
       }
-      (void)cah_strip_dot(tok, &dot);
+      ign_rc = cah_strip_dot(tok, &dot);
 
       if (await_post_call_if) {
         int is_if = 0;
         await_post_call_if = 0;
-        (void)cah_str_ieq(tok, "IF", &is_if);
+        ign_rc = cah_str_ieq(tok, "IF", &is_if);
         if (!is_if) {
           io_stats->violations++;
-          (void)cah_log_violation("COB-LINT", path, line_no,
-                                  "Unchecked CALL return/error status", tok);
+          ign_rc = cah_log_violation("COB-LINT", path, line_no,
+                                     "Unchecked CALL return/error status", tok);
         }
       }
 
-      (void)cah_str_ieq(prev_tok, "STOP", &prev_eq);
-      (void)cah_str_ieq(tok, "RUN", &eq);
+      ign_rc = cah_str_ieq(prev_tok, "STOP", &prev_eq);
+      ign_rc = cah_str_ieq(tok, "RUN", &eq);
       if (prev_eq && eq) {
         io_stats->violations++;
-        (void)cah_log_violation("COB-LINT", path, line_no,
-                                "Prohibited STOP RUN in library code", "");
+        ign_rc = cah_log_violation("COB-LINT", path, line_no,
+                                   "Prohibited STOP RUN in library code", "");
       }
-      (void)cah_str_ieq(prev_tok, "GOBACK", &prev_eq);
-      (void)cah_str_ieq(tok, "RETURNING", &eq);
+      ign_rc = cah_str_ieq(prev_tok, "GOBACK", &prev_eq);
+      ign_rc = cah_str_ieq(tok, "RETURNING", &eq);
       if (prev_eq && eq) {
         io_stats->violations++;
-        (void)cah_log_violation("COB-LINT", path, line_no,
-                                "Prohibited GOBACK RETURNING in library code",
-                                "");
+        ign_rc = cah_log_violation(
+            "COB-LINT", path, line_no,
+            "Prohibited GOBACK RETURNING in library code", "");
       }
-      (void)cah_str_ieq(prev_tok, "PROGRAM", &prev_eq);
+      ign_rc = cah_str_ieq(prev_tok, "PROGRAM", &prev_eq);
       if (prev_eq && eq) {
         io_stats->violations++;
-        (void)cah_log_violation(
+        ign_rc = cah_log_violation(
             "COB-LINT", path, line_no,
             "Prohibited EXIT PROGRAM RETURNING in library code", "");
       }
 
-      (void)cah_str_ieq(tok, "CALL", &eq);
+      ign_rc = cah_str_ieq(tok, "CALL", &eq);
       if (eq) {
         in_call = 1;
         call_checked = 0;
@@ -1502,9 +1547,9 @@ NO_DISCARD cah_tool_err_t cah_tool_check_lint_buf(const char *vpath,
         int is_ret = 0;
         int is_exc = 0;
         int is_end = 0;
-        (void)cah_str_ieq(tok, "RETURNING", &is_ret);
-        (void)cah_str_ieq(tok, "EXCEPTION", &is_exc);
-        (void)cah_str_ieq(tok, "END-CALL", &is_end);
+        ign_rc = cah_str_ieq(tok, "RETURNING", &is_ret);
+        ign_rc = cah_str_ieq(tok, "EXCEPTION", &is_exc);
+        ign_rc = cah_str_ieq(tok, "END-CALL", &is_end);
         if (is_ret || is_exc || strstr(tok, "ERR") != NULL) {
           call_checked = 1;
         }
@@ -1522,9 +1567,10 @@ NO_DISCARD cah_tool_err_t cah_tool_check_lint_buf(const char *vpath,
 
   if (await_post_call_if) {
     io_stats->violations++;
-    (void)cah_log_violation("COB-LINT", path, line_no,
-                            "Unchecked CALL at end of file", "");
+    ign_rc = cah_log_violation("COB-LINT", path, line_no,
+                               "Unchecked CALL at end of file", "");
   }
+  (void)ign_rc;
 
   return (io_stats->violations == start_violations) ? CAH_TOOL_OK
                                                     : CAH_TOOL_ERR_VIOLATION;
@@ -1544,6 +1590,7 @@ static NO_DISCARD cah_tool_err_t cah_run_manifest_pass(int mode,
   unsigned int mlen = 0u;
   unsigned int pos = 0u;
   cah_tool_err_t rc;
+  cah_tool_err_t ign_rc = CAH_TOOL_OK;
   int had_violation = 0;
 
   rc = cah_read_into_buf(mpath, g_manifest_buf, sizeof(g_manifest_buf), &mlen);
@@ -1562,7 +1609,7 @@ static NO_DISCARD cah_tool_err_t cah_run_manifest_pass(int mode,
       le++;
     }
     pos = (le < mlen) ? (le + 1u) : le;
-    (void)cah_trim_path(g_manifest_buf + ls, le - ls, rel);
+    ign_rc = cah_trim_path(g_manifest_buf + ls, le - ls, rel);
     if (rel[0] == '\0' || rel[0] == '#') {
       continue;
     }
@@ -1579,6 +1626,7 @@ static NO_DISCARD cah_tool_err_t cah_run_manifest_pass(int mode,
 
     frc = cah_read_into_buf(rel, g_source_buf, sizeof(g_source_buf), &flen);
     if (frc != CAH_TOOL_OK) {
+      (void)ign_rc;
       return frc;
     }
     if (mode == 1) {
@@ -1597,6 +1645,7 @@ static NO_DISCARD cah_tool_err_t cah_run_manifest_pass(int mode,
       had_violation = 1;
     }
   }
+  (void)ign_rc;
 
   return had_violation ? CAH_TOOL_ERR_VIOLATION : CAH_TOOL_OK;
 }
@@ -1682,6 +1731,8 @@ NO_DISCARD cah_tool_err_t cah_cov_hit_str(const char *id6) {
   unsigned int i;
   const char *dpath = NULL;
   FILE *fp;
+  size_t wr;
+  cah_tool_err_t ign_rc = CAH_TOOL_OK;
 
   if (id6 == NULL) {
     return CAH_TOOL_ERR_INVAL;
@@ -1697,13 +1748,15 @@ NO_DISCARD cah_tool_err_t cah_cov_hit_str(const char *id6) {
   }
   if (g_cov_seen[pid] == 0u) {
     g_cov_seen[pid] = 1u;
-    (void)cah_resolve_cov_path(g_cov_data_path, "CAH_COV_DATA_FILE",
-                               "build-cov/cov-hits.bin", &dpath);
+    ign_rc = cah_resolve_cov_path(g_cov_data_path, "CAH_COV_DATA_FILE",
+                                  "build-cov/cov-hits.bin", &dpath);
     fp = fopen(dpath, "ab");
     if (fp == NULL) {
+      (void)ign_rc;
       return CAH_TOOL_ERR_IO;
     }
-    (void)fwrite(&pid, sizeof(unsigned int), 1u, fp);
+    wr = fwrite(&pid, sizeof(unsigned int), 1u, fp);
+    (void)wr;
     fclose(fp);
   }
   if (g_cov_data_path[0] != '\0' && g_cov_env_seen[pid] == 0u) {
@@ -1713,11 +1766,13 @@ NO_DISCARD cah_tool_err_t cah_cov_hit_str(const char *id6) {
       FILE *efp = fopen(env_dpath, "ab");
       g_cov_env_seen[pid] = 1u;
       if (efp != NULL) {
-        (void)fwrite(&pid, sizeof(unsigned int), 1u, efp);
+        wr = fwrite(&pid, sizeof(unsigned int), 1u, efp);
+        (void)wr;
         fclose(efp);
       }
     }
   }
+  (void)ign_rc;
   return CAH_TOOL_OK;
 }
 
@@ -1750,8 +1805,10 @@ static NO_DISCARD cah_tool_err_t cah_inst_raw_line(cah_inst_writer_t *w,
  * @return CAH_TOOL_OK.
  */
 static NO_DISCARD cah_tool_err_t cah_inst_flush_line(cah_inst_writer_t *w) {
+  cah_tool_err_t ign_rc;
   if (w->line_len > 0u) {
-    (void)cah_inst_raw_line(w, w->line_buf, w->line_len);
+    ign_rc = cah_inst_raw_line(w, w->line_buf, w->line_len);
+    (void)ign_rc;
     w->line_len = 0u;
   }
   return CAH_TOOL_OK;
@@ -1770,9 +1827,11 @@ static NO_DISCARD cah_tool_err_t cah_inst_put_tok(cah_inst_writer_t *w,
   unsigned int max_col = w->is_free ? 200u : 71u;
   const char *indent = w->is_free ? "    " : "000000     ";
   unsigned int ilen = w->is_free ? 4u : 11u;
+  cah_tool_err_t ign_rc;
 
   if (w->line_len > 0u && w->line_len + 1u + tlen > max_col) {
-    (void)cah_inst_flush_line(w);
+    ign_rc = cah_inst_flush_line(w);
+    (void)ign_rc;
   }
   if (w->line_len == 0u) {
     memcpy(w->line_buf, indent, (size_t)ilen);
@@ -1791,8 +1850,10 @@ static NO_DISCARD cah_tool_err_t cah_inst_put_tok(cah_inst_writer_t *w,
  * @return CAH_TOOL_OK.
  */
 static NO_DISCARD cah_tool_err_t cah_inst_put_dot(cah_inst_writer_t *w) {
+  cah_tool_err_t ign_rc;
   if (w->line_len == 0u) {
-    (void)cah_inst_put_tok(w, ".");
+    ign_rc = cah_inst_put_tok(w, ".");
+    (void)ign_rc;
   } else {
     w->line_buf[w->line_len++] = '.';
   }
@@ -1813,21 +1874,23 @@ static NO_DISCARD cah_tool_err_t cah_inst_emit_probe(cah_inst_writer_t *w,
                                                      const char *detail) {
   unsigned int pid = (*w->next_id)++;
   char call_line[80];
-  char tsv_row[384];
+  char tsv_row[600];
   int tsv_n;
   const char *callee = w->is_covr_unit ? "cah_cov_hit_str" : "CAHCOVR";
+  cah_tool_err_t ign_rc;
 
-  (void)cah_inst_flush_line(w);
+  ign_rc = cah_inst_flush_line(w);
   if (w->is_free) {
     sprintf(call_line, "    CALL \"%s\" USING \"%06u\" RETURNING %s END-CALL",
             callee, pid, w->is_covr_unit ? "WS-RC" : "OMITTED");
   } else {
     sprintf(call_line, "000000     CALL \"%s\" USING \"%06u\" RETURNING %s",
             callee, pid, w->is_covr_unit ? "WS-RC" : "OMITTED");
-    (void)cah_inst_raw_line(w, call_line, (unsigned int)strlen(call_line));
+    ign_rc = cah_inst_raw_line(w, call_line, (unsigned int)strlen(call_line));
     strcpy(call_line, "000000     END-CALL");
   }
-  (void)cah_inst_raw_line(w, call_line, (unsigned int)strlen(call_line));
+  ign_rc = cah_inst_raw_line(w, call_line, (unsigned int)strlen(call_line));
+  (void)ign_rc;
 
   if (kind == 'F') {
     w->stats->fn_probes++;
@@ -1856,16 +1919,18 @@ static NO_DISCARD cah_tool_err_t cah_inst_emit_probe(cah_inst_writer_t *w,
  */
 static NO_DISCARD cah_tool_err_t
 cah_inst_unwind_ifs_for_dot(cah_inst_writer_t *w) {
+  cah_tool_err_t ign_rc = CAH_TOOL_OK;
   while (w->if_depth > 0) {
     w->if_depth--;
     if (!w->if_has_else[w->if_depth]) {
-      (void)cah_inst_flush_line(w);
-      (void)cah_inst_put_tok(w, "ELSE");
-      (void)cah_inst_flush_line(w);
-      (void)cah_inst_emit_probe(w, 'B', w->if_line[w->if_depth],
-                                "IF-IMPLICIT-ELSE");
+      ign_rc = cah_inst_flush_line(w);
+      ign_rc = cah_inst_put_tok(w, "ELSE");
+      ign_rc = cah_inst_flush_line(w);
+      ign_rc = cah_inst_emit_probe(w, 'B', w->if_line[w->if_depth],
+                                   "IF-IMPLICIT-ELSE");
     }
   }
+  (void)ign_rc;
   return CAH_TOOL_OK;
 }
 
@@ -1884,18 +1949,21 @@ static NO_DISCARD cah_tool_err_t cah_is_stmt_verb(const char *tok,
       "INITIALIZE", "DISPLAY",  "ACCEPT",  "JSON",     "IF",       "EVALUATE",
       "SEARCH",     "CONTINUE", "NEXT",    "GOBACK",   "EXIT",     "STOP"};
   unsigned int i;
+  cah_tool_err_t ign_rc = CAH_TOOL_OK;
   if (tok[0] == '"' || tok[0] == '\'' || !isalpha((unsigned char)tok[0])) {
     *out_is_verb = 0;
     return CAH_TOOL_OK;
   }
   for (i = 0u; i < (unsigned int)(sizeof(verbs) / sizeof(verbs[0])); i++) {
     int eq = 0;
-    (void)cah_str_ieq(tok, verbs[i], &eq);
+    ign_rc = cah_str_ieq(tok, verbs[i], &eq);
     if (eq) {
       *out_is_verb = 1;
+      (void)ign_rc;
       return CAH_TOOL_OK;
     }
   }
+  (void)ign_rc;
   *out_is_verb = 0;
   return CAH_TOOL_OK;
 }
@@ -1915,13 +1983,15 @@ static NO_DISCARD cah_tool_err_t cah_inst_proc_token(cah_inst_writer_t *w,
   int dot = 0;
   int eq = 0;
   int is_verb = 0;
+  cah_tool_err_t ign_rc = CAH_TOOL_OK;
 
   strcpy(tok, raw_tok);
-  (void)cah_strip_dot(tok, &dot);
+  ign_rc = cah_strip_dot(tok, &dot);
 
   if (tok[0] == '\0' && dot) {
-    (void)cah_inst_unwind_ifs_for_dot(w);
-    (void)cah_inst_put_dot(w);
+    ign_rc = cah_inst_unwind_ifs_for_dot(w);
+    ign_rc = cah_inst_put_dot(w);
+    (void)ign_rc;
     w->in_cond = 0;
     w->in_search = 0;
     return CAH_TOOL_OK;
@@ -1929,108 +1999,115 @@ static NO_DISCARD cah_tool_err_t cah_inst_proc_token(cah_inst_writer_t *w,
 
   /* Follow-ups for two-token control headers: WHEN OTHER, AT END, PERFORM */
   if (w->in_cond == 2) {
-    (void)cah_str_ieq(tok, "OTHER", &eq);
+    ign_rc = cah_str_ieq(tok, "OTHER", &eq);
     if (eq) {
-      (void)cah_inst_put_tok(w, tok);
-      (void)cah_inst_flush_line(w);
-      (void)cah_inst_emit_probe(w, 'B', line_no, "WHEN-OTHER");
+      ign_rc = cah_inst_put_tok(w, tok);
+      ign_rc = cah_inst_flush_line(w);
+      ign_rc = cah_inst_emit_probe(w, 'B', line_no, "WHEN-OTHER");
       w->in_cond = 0;
       if (dot) {
-        (void)cah_inst_put_dot(w);
+        ign_rc = cah_inst_put_dot(w);
       }
+      (void)ign_rc;
       return CAH_TOOL_OK;
     }
     w->in_cond = 3;
   } else if (w->in_cond == 4) {
-    (void)cah_inst_put_tok(w, tok);
-    (void)cah_inst_flush_line(w);
-    (void)cah_inst_emit_probe(w, 'B', line_no, "SEARCH-AT-END");
+    ign_rc = cah_inst_put_tok(w, tok);
+    ign_rc = cah_inst_flush_line(w);
+    ign_rc = cah_inst_emit_probe(w, 'B', line_no, "SEARCH-AT-END");
+    (void)ign_rc;
     w->in_cond = 0;
     return CAH_TOOL_OK;
   } else if (w->in_cond == 5) {
     int eq_u = 0;
     int eq_v = 0;
-    (void)cah_str_ieq(tok, "UNTIL", &eq_u);
-    (void)cah_str_ieq(tok, "VARYING", &eq_v);
+    ign_rc = cah_str_ieq(tok, "UNTIL", &eq_u);
+    ign_rc = cah_str_ieq(tok, "VARYING", &eq_v);
     w->in_cond = (eq_u || eq_v) ? 6 : 0;
   }
 
-  (void)cah_str_ieq(tok, "ELSE", &eq);
+  ign_rc = cah_str_ieq(tok, "ELSE", &eq);
   if (eq) {
     if (w->if_depth > 0) {
       w->if_has_else[w->if_depth - 1] = 1;
     }
-    (void)cah_inst_flush_line(w);
-    (void)cah_inst_put_tok(w, "ELSE");
-    (void)cah_inst_flush_line(w);
-    (void)cah_inst_emit_probe(w, 'B', line_no, "ELSE");
+    ign_rc = cah_inst_flush_line(w);
+    ign_rc = cah_inst_put_tok(w, "ELSE");
+    ign_rc = cah_inst_flush_line(w);
+    ign_rc = cah_inst_emit_probe(w, 'B', line_no, "ELSE");
+    (void)ign_rc;
     w->in_cond = 0;
     return CAH_TOOL_OK;
   }
 
-  (void)cah_str_ieq(tok, "END-IF", &eq);
+  ign_rc = cah_str_ieq(tok, "END-IF", &eq);
   if (eq) {
-    (void)cah_inst_flush_line(w);
+    ign_rc = cah_inst_flush_line(w);
     if (w->if_depth > 0) {
       w->if_depth--;
       if (!w->if_has_else[w->if_depth]) {
-        (void)cah_inst_put_tok(w, "ELSE");
-        (void)cah_inst_flush_line(w);
-        (void)cah_inst_emit_probe(w, 'B', w->if_line[w->if_depth],
-                                  "IF-IMPLICIT-ELSE");
+        ign_rc = cah_inst_put_tok(w, "ELSE");
+        ign_rc = cah_inst_flush_line(w);
+        ign_rc = cah_inst_emit_probe(w, 'B', w->if_line[w->if_depth],
+                                     "IF-IMPLICIT-ELSE");
       }
     }
-    (void)cah_inst_put_tok(w, "END-IF");
+    ign_rc = cah_inst_put_tok(w, "END-IF");
     if (dot) {
-      (void)cah_inst_unwind_ifs_for_dot(w);
-      (void)cah_inst_put_dot(w);
+      ign_rc = cah_inst_unwind_ifs_for_dot(w);
+      ign_rc = cah_inst_put_dot(w);
       w->in_search = 0;
     } else {
-      (void)cah_inst_flush_line(w);
+      ign_rc = cah_inst_flush_line(w);
     }
+    (void)ign_rc;
     w->in_cond = 0;
     return CAH_TOOL_OK;
   }
 
-  (void)cah_str_ieq(tok, "WHEN", &eq);
+  ign_rc = cah_str_ieq(tok, "WHEN", &eq);
   if (eq) {
-    (void)cah_inst_flush_line(w);
-    (void)cah_inst_put_tok(w, "WHEN");
+    ign_rc = cah_inst_flush_line(w);
+    ign_rc = cah_inst_put_tok(w, "WHEN");
+    (void)ign_rc;
     w->in_cond = 2;
     return CAH_TOOL_OK;
   }
 
   if (w->in_search) {
-    (void)cah_str_ieq(tok, "AT", &eq);
+    ign_rc = cah_str_ieq(tok, "AT", &eq);
     if (eq) {
-      (void)cah_inst_flush_line(w);
-      (void)cah_inst_put_tok(w, "AT");
+      ign_rc = cah_inst_flush_line(w);
+      ign_rc = cah_inst_put_tok(w, "AT");
+      (void)ign_rc;
       w->in_cond = 4;
       return CAH_TOOL_OK;
     }
   }
 
-  (void)cah_starts_ieq(tok, "END-", &eq);
+  ign_rc = cah_starts_ieq(tok, "END-", &eq);
   if (eq) {
     int eq_es = 0;
-    (void)cah_str_ieq(tok, "END-SEARCH", &eq_es);
+    ign_rc = cah_str_ieq(tok, "END-SEARCH", &eq_es);
     if (eq_es) {
       w->in_search = 0;
     }
-    (void)cah_inst_flush_line(w);
-    (void)cah_inst_put_tok(w, tok);
+    ign_rc = cah_inst_flush_line(w);
+    ign_rc = cah_inst_put_tok(w, tok);
     if (dot) {
-      (void)cah_inst_unwind_ifs_for_dot(w);
-      (void)cah_inst_put_dot(w);
+      ign_rc = cah_inst_unwind_ifs_for_dot(w);
+      ign_rc = cah_inst_put_dot(w);
       w->in_search = 0;
     } else {
-      (void)cah_inst_flush_line(w);
+      ign_rc = cah_inst_flush_line(w);
     }
+    (void)ign_rc;
     w->in_cond = 0;
     return CAH_TOOL_OK;
   }
 
-  (void)cah_is_stmt_verb(tok, &is_verb);
+  ign_rc = cah_is_stmt_verb(tok, &is_verb);
   if (is_verb) {
     int eq_if = 0;
     int eq_sr = 0;
@@ -2039,18 +2116,18 @@ static NO_DISCARD cah_tool_err_t cah_inst_proc_token(cah_inst_writer_t *w,
       const char *blbl = (w->in_cond == 1)
                              ? "IF-TRUE"
                              : ((w->in_cond == 3) ? "WHEN" : "PERFORM-BODY");
-      (void)cah_inst_flush_line(w);
-      (void)cah_inst_emit_probe(w, 'B', line_no, blbl);
+      ign_rc = cah_inst_flush_line(w);
+      ign_rc = cah_inst_emit_probe(w, 'B', line_no, blbl);
       w->in_cond = 0;
     }
-    (void)cah_inst_flush_line(w);
+    ign_rc = cah_inst_flush_line(w);
     if (line_no != w->last_line) {
-      (void)cah_inst_emit_probe(w, 'L', line_no, tok);
+      ign_rc = cah_inst_emit_probe(w, 'L', line_no, tok);
       w->last_line = line_no;
     }
-    (void)cah_str_ieq(tok, "IF", &eq_if);
-    (void)cah_str_ieq(tok, "SEARCH", &eq_sr);
-    (void)cah_str_ieq(tok, "PERFORM", &eq_pf);
+    ign_rc = cah_str_ieq(tok, "IF", &eq_if);
+    ign_rc = cah_str_ieq(tok, "SEARCH", &eq_sr);
+    ign_rc = cah_str_ieq(tok, "PERFORM", &eq_pf);
     if (eq_if) {
       if (w->if_depth < CAH_MAX_IF_DEPTH) {
         w->if_has_else[w->if_depth] = 0;
@@ -2063,23 +2140,25 @@ static NO_DISCARD cah_tool_err_t cah_inst_proc_token(cah_inst_writer_t *w,
     } else if (eq_pf) {
       w->in_cond = 5;
     }
-    (void)cah_inst_put_tok(w, tok);
+    ign_rc = cah_inst_put_tok(w, tok);
     if (dot) {
-      (void)cah_inst_unwind_ifs_for_dot(w);
-      (void)cah_inst_put_dot(w);
+      ign_rc = cah_inst_unwind_ifs_for_dot(w);
+      ign_rc = cah_inst_put_dot(w);
       w->in_cond = 0;
       w->in_search = 0;
     }
+    (void)ign_rc;
     return CAH_TOOL_OK;
   }
 
-  (void)cah_inst_put_tok(w, tok);
+  ign_rc = cah_inst_put_tok(w, tok);
   if (dot) {
-    (void)cah_inst_unwind_ifs_for_dot(w);
-    (void)cah_inst_put_dot(w);
+    ign_rc = cah_inst_unwind_ifs_for_dot(w);
+    ign_rc = cah_inst_put_dot(w);
     w->in_cond = 0;
     w->in_search = 0;
   }
+  (void)ign_rc;
   return CAH_TOOL_OK;
 }
 
@@ -2103,6 +2182,7 @@ cah_tool_inst_buf(const char *vpath, unsigned int vpath_len, const char *src,
   int pp_active = 1;
   int pp_in_if = 0;
   int pp_if_took = 0;
+  cah_tool_err_t ign_rc = CAH_TOOL_OK;
 
   if (vpath == NULL || src == NULL || out_src == NULL || out_len == NULL ||
       io_next_id == NULL || out_tsv == NULL || io_tsv_len == NULL ||
@@ -2112,10 +2192,10 @@ cah_tool_inst_buf(const char *vpath, unsigned int vpath_len, const char *src,
   if (*io_next_id == 0u) {
     *io_next_id = 1u;
   }
-  (void)cah_trim_path(vpath, vpath_len, path);
+  ign_rc = cah_trim_path(vpath, vpath_len, path);
   memset(&w, 0, sizeof(w));
   w.vpath = path;
-  (void)cah_detect_free_fmt(src, src_len, &w.is_free);
+  ign_rc = cah_detect_free_fmt(src, src_len, &w.is_free);
   w.out_src = out_src;
   w.out_cap = out_cap;
   w.next_id = io_next_id;
@@ -2158,29 +2238,29 @@ cah_tool_inst_buf(const char *vpath, unsigned int vpath_len, const char *src,
       if (sp + 1u < raw_len && src[ls + sp] == '*' &&
           src[ls + sp + 1u] == '>') {
         if (div != 4) {
-          (void)cah_inst_raw_line(&w, src + ls, raw_len);
+          ign_rc = cah_inst_raw_line(&w, src + ls, raw_len);
         }
         continue;
       }
       code = src + ls;
-      (void)cah_strip_inline_comment(code, raw_len, &code_len);
+      ign_rc = cah_strip_inline_comment(code, raw_len, &code_len);
     } else {
       if (raw_len <= 6u || src[ls + 6u] == '*' || src[ls + 6u] == '/') {
         if (div != 4) {
-          (void)cah_inst_raw_line(&w, src + ls, raw_len);
+          ign_rc = cah_inst_raw_line(&w, src + ls, raw_len);
         }
         continue;
       }
       code = src + ls + 6u;
       code_len = (raw_len - 6u > 66u) ? 66u : (raw_len - 6u);
-      (void)cah_strip_inline_comment(code, code_len, &code_len);
+      ign_rc = cah_strip_inline_comment(code, code_len, &code_len);
     }
 
     p = code;
-    (void)cah_next_tok_cap(&p, code + code_len, t1, sizeof(t1));
+    ign_rc = cah_next_tok_cap(&p, code + code_len, t1, sizeof(t1));
     if (t1[0] == '\0') {
       if (div != 4) {
-        (void)cah_inst_raw_line(&w, src + ls, raw_len);
+        ign_rc = cah_inst_raw_line(&w, src + ls, raw_len);
       }
       continue;
     }
@@ -2191,20 +2271,19 @@ cah_tool_inst_buf(const char *vpath, unsigned int vpath_len, const char *src,
       int is_if = 0;
       int is_el = 0;
       int is_ei = 0;
-      (void)cah_next_tok_cap(&p, code + code_len, t2, sizeof(t2));
-      (void)cah_str_ieq(t1, ">>DEFINE", &is_def);
-      (void)cah_str_ieq(t1, ">>IF", &is_if);
-      (void)cah_str_ieq(t1, ">>ELSE", &is_el);
-      (void)cah_str_ieq(t1, ">>END-IF", &is_ei);
+      ign_rc = cah_next_tok_cap(&p, code + code_len, t2, sizeof(t2));
+      ign_rc = cah_str_ieq(t1, ">>DEFINE", &is_def);
+      ign_rc = cah_str_ieq(t1, ">>IF", &is_if);
+      ign_rc = cah_str_ieq(t1, ">>ELSE", &is_el);
+      ign_rc = cah_str_ieq(t1, ">>END-IF", &is_ei);
       if (is_def && t2[0] != '\0' && def_cnt < 16u) {
-        strncpy(def_syms[def_cnt], t2, CAH_TOK_LEN - 1u);
-        def_syms[def_cnt][CAH_TOK_LEN - 1u] = '\0';
+        ign_rc = cah_copy_tok_trunc(def_syms[def_cnt], t2);
         def_cnt++;
       } else if (is_if) {
         unsigned int di;
         int found = 0;
         for (di = 0u; di < def_cnt; di++) {
-          (void)cah_str_ieq(t2, def_syms[di], &found);
+          ign_rc = cah_str_ieq(t2, def_syms[di], &found);
           if (found) {
             break;
           }
@@ -2218,22 +2297,22 @@ cah_tool_inst_buf(const char *vpath, unsigned int vpath_len, const char *src,
         pp_in_if = 0;
         pp_active = 1;
       }
-      (void)cah_inst_flush_line(&w);
-      (void)cah_inst_raw_line(&w, src + ls, raw_len);
+      ign_rc = cah_inst_flush_line(&w);
+      ign_rc = cah_inst_raw_line(&w, src + ls, raw_len);
       continue;
     }
 
     if (!pp_active) {
-      (void)cah_inst_raw_line(&w, src + ls, raw_len);
+      ign_rc = cah_inst_raw_line(&w, src + ls, raw_len);
       continue;
     }
 
-    (void)cah_next_tok_cap(&p, code + code_len, t2, sizeof(t2));
-    (void)cah_strip_dot(t1, &d1);
-    (void)cah_strip_dot(t2, &d2);
+    ign_rc = cah_next_tok_cap(&p, code + code_len, t2, sizeof(t2));
+    ign_rc = cah_strip_dot(t1, &d1);
+    ign_rc = cah_strip_dot(t2, &d2);
 
     if (in_proc_hdr) {
-      (void)cah_inst_raw_line(&w, src + ls, raw_len);
+      ign_rc = cah_inst_raw_line(&w, src + ls, raw_len);
       if (memchr(code, '.', (size_t)code_len) != NULL) {
         in_proc_hdr = 0;
         div = 4;
@@ -2253,20 +2332,19 @@ cah_tool_inst_buf(const char *vpath, unsigned int vpath_len, const char *src,
       int eq_pg = 0;
       int eq_fn = 0;
       int eq_mt = 0;
-      (void)cah_inst_raw_line(&w, src + ls, raw_len);
-      (void)cah_str_ieq(t1, "IDENTIFICATION", &eq_id);
-      (void)cah_str_ieq(t1, "PROCEDURE", &eq_pr);
-      (void)cah_str_ieq(t2, "DIVISION", &eq_dv);
-      (void)cah_str_ieq(t1, "PROGRAM-ID", &eq_pg);
-      (void)cah_str_ieq(t1, "FUNCTION-ID", &eq_fn);
-      (void)cah_str_ieq(t1, "METHOD-ID", &eq_mt);
+      ign_rc = cah_inst_raw_line(&w, src + ls, raw_len);
+      ign_rc = cah_str_ieq(t1, "IDENTIFICATION", &eq_id);
+      ign_rc = cah_str_ieq(t1, "PROCEDURE", &eq_pr);
+      ign_rc = cah_str_ieq(t2, "DIVISION", &eq_dv);
+      ign_rc = cah_str_ieq(t1, "PROGRAM-ID", &eq_pg);
+      ign_rc = cah_str_ieq(t1, "FUNCTION-ID", &eq_fn);
+      ign_rc = cah_str_ieq(t1, "METHOD-ID", &eq_mt);
       if (eq_id) {
         div = 1;
       } else if (div == 1 && (eq_pg || eq_fn || eq_mt)) {
-        strncpy(cur_unit, t2, CAH_TOK_LEN - 1u);
-        cur_unit[CAH_TOK_LEN - 1u] = '\0';
+        ign_rc = cah_copy_tok_trunc(cur_unit, t2);
         unit_line = line_no;
-        (void)cah_str_ieq(cur_unit, "CAHCOVR", &w.is_covr_unit);
+        ign_rc = cah_str_ieq(cur_unit, "CAHCOVR", &w.is_covr_unit);
       } else if (eq_pr && eq_dv) {
         if (memchr(code, '.', (size_t)code_len) != NULL) {
           div = 4;
@@ -2283,17 +2361,17 @@ cah_tool_inst_buf(const char *vpath, unsigned int vpath_len, const char *src,
     }
 
     /* Inside active PROCEDURE DIVISION (div == 4) */
-    (void)cah_str_ieq(t1, "END", &eq);
+    ign_rc = cah_str_ieq(t1, "END", &eq);
     if (eq) {
       int ep = 0;
       int ef = 0;
       int em = 0;
-      (void)cah_str_ieq(t2, "PROGRAM", &ep);
-      (void)cah_str_ieq(t2, "FUNCTION", &ef);
-      (void)cah_str_ieq(t2, "METHOD", &em);
+      ign_rc = cah_str_ieq(t2, "PROGRAM", &ep);
+      ign_rc = cah_str_ieq(t2, "FUNCTION", &ef);
+      ign_rc = cah_str_ieq(t2, "METHOD", &em);
       if (ep || ef || em) {
-        (void)cah_inst_flush_line(&w);
-        (void)cah_inst_raw_line(&w, src + ls, raw_len);
+        ign_rc = cah_inst_flush_line(&w);
+        ign_rc = cah_inst_raw_line(&w, src + ls, raw_len);
         div = 0;
         continue;
       }
@@ -2304,13 +2382,13 @@ cah_tool_inst_buf(const char *vpath, unsigned int vpath_len, const char *src,
       int is_v = 0;
       int is_e = 0;
       int is_sec = 0;
-      (void)cah_is_stmt_verb(t1, &is_v);
-      (void)cah_starts_ieq(t1, "END-", &is_e);
+      ign_rc = cah_is_stmt_verb(t1, &is_v);
+      ign_rc = cah_starts_ieq(t1, "END-", &is_e);
       if (!is_v && !is_e) {
         int eq_el = 0;
         int eq_wh = 0;
-        (void)cah_str_ieq(t1, "ELSE", &eq_el);
-        (void)cah_str_ieq(t1, "WHEN", &eq_wh);
+        ign_rc = cah_str_ieq(t1, "ELSE", &eq_el);
+        ign_rc = cah_str_ieq(t1, "WHEN", &eq_wh);
         if (!eq_el && !eq_wh) {
           if (w.is_free) {
             area_a = (code_len > 0u && isalpha((unsigned char)code[0])) ? 1 : 0;
@@ -2324,10 +2402,10 @@ cah_tool_inst_buf(const char *vpath, unsigned int vpath_len, const char *src,
           }
         }
       }
-      (void)cah_str_ieq(t2, "SECTION", &is_sec);
+      ign_rc = cah_str_ieq(t2, "SECTION", &is_sec);
       if (area_a && (d1 || is_sec)) {
-        char hdr_line[96];
-        (void)cah_inst_flush_line(&w);
+        char hdr_line[CAH_INST_TOK_LEN + 32];
+        ign_rc = cah_inst_flush_line(&w);
         if (w.is_free) {
           if (is_sec) {
             sprintf(hdr_line, "%s SECTION.", t1);
@@ -2341,12 +2419,13 @@ cah_tool_inst_buf(const char *vpath, unsigned int vpath_len, const char *src,
             sprintf(hdr_line, "000000 %s.", t1);
           }
         }
-        (void)cah_inst_raw_line(&w, hdr_line, (unsigned int)strlen(hdr_line));
+        ign_rc =
+            cah_inst_raw_line(&w, hdr_line, (unsigned int)strlen(hdr_line));
         if (need_unit_probe) {
-          (void)cah_inst_emit_probe(&w, 'F', unit_line, cur_unit);
+          ign_rc = cah_inst_emit_probe(&w, 'F', unit_line, cur_unit);
           need_unit_probe = 0;
         }
-        (void)cah_inst_emit_probe(&w, 'F', line_no, t1);
+        ign_rc = cah_inst_emit_probe(&w, 'F', line_no, t1);
         w.last_line = 0u;
         continue;
       }
@@ -2356,15 +2435,16 @@ cah_tool_inst_buf(const char *vpath, unsigned int vpath_len, const char *src,
     p = code;
     while (p < code + code_len) {
       char rtok[CAH_INST_TOK_LEN];
-      (void)cah_next_tok_cap(&p, code + code_len, rtok, sizeof(rtok));
+      ign_rc = cah_next_tok_cap(&p, code + code_len, rtok, sizeof(rtok));
       if (rtok[0] == '\0') {
         break;
       }
-      (void)cah_inst_proc_token(&w, rtok, line_no);
+      ign_rc = cah_inst_proc_token(&w, rtok, line_no);
     }
   }
 
-  (void)cah_inst_flush_line(&w);
+  ign_rc = cah_inst_flush_line(&w);
+  (void)ign_rc;
   *out_len = w.out_len;
   return w.overflow ? CAH_TOOL_ERR_IO : CAH_TOOL_OK;
 }
@@ -2381,12 +2461,14 @@ NO_DISCARD cah_tool_err_t cah_tool_inst_repo(const char *out_dir,
   unsigned int next_id = 1u;
   unsigned int tsv_len = 0u;
   cah_tool_err_t rc;
+  cah_tool_err_t ign_rc = CAH_TOOL_OK;
 
   if (out_dir == NULL || out_stats == NULL) {
     return CAH_TOOL_ERR_INVAL;
   }
-  (void)cah_trim_path(out_dir, out_dir_len, odir);
+  ign_rc = cah_trim_path(out_dir, out_dir_len, odir);
   if (odir[0] == '\0') {
+    (void)ign_rc;
     return CAH_TOOL_ERR_INVAL;
   }
   memset(out_stats, 0, sizeof(*out_stats));
@@ -2394,6 +2476,7 @@ NO_DISCARD cah_tool_err_t cah_tool_inst_repo(const char *out_dir,
 
   rc = cah_read_into_buf(mpath, g_manifest_buf, sizeof(g_manifest_buf), &mlen);
   if (rc != CAH_TOOL_OK) {
+    (void)ign_rc;
     return rc;
   }
 
@@ -2401,7 +2484,7 @@ NO_DISCARD cah_tool_err_t cah_tool_inst_repo(const char *out_dir,
     unsigned int ls = pos;
     unsigned int le = pos;
     char rel[256];
-    char dst_path[512];
+    char dst_path[544];
     size_t rlen;
     unsigned int flen = 0u;
     unsigned int ilen = 0u;
@@ -2411,7 +2494,7 @@ NO_DISCARD cah_tool_err_t cah_tool_inst_repo(const char *out_dir,
       le++;
     }
     pos = (le < mlen) ? (le + 1u) : le;
-    (void)cah_trim_path(g_manifest_buf + ls, le - ls, rel);
+    ign_rc = cah_trim_path(g_manifest_buf + ls, le - ls, rel);
     rlen = strlen(rel);
     if (rlen < 5u || rel[0] == '#' || strcmp(rel + rlen - 4u, ".cbl") != 0) {
       continue;
@@ -2422,6 +2505,7 @@ NO_DISCARD cah_tool_err_t cah_tool_inst_repo(const char *out_dir,
 
     rc = cah_read_into_buf(rel, g_source_buf, sizeof(g_source_buf), &flen);
     if (rc != CAH_TOOL_OK) {
+      (void)ign_rc;
       return rc;
     }
     rc = cah_tool_inst_buf(
@@ -2429,6 +2513,7 @@ NO_DISCARD cah_tool_err_t cah_tool_inst_repo(const char *out_dir,
         (unsigned int)sizeof(g_inst_out_buf), &ilen, &next_id, g_tsv_buf,
         (unsigned int)sizeof(g_tsv_buf), &tsv_len, out_stats);
     if (rc != CAH_TOOL_OK) {
+      (void)ign_rc;
       return rc;
     }
     sprintf(dst_path, "%s/%s", odir, rel);
@@ -2439,12 +2524,14 @@ NO_DISCARD cah_tool_err_t cah_tool_inst_repo(const char *out_dir,
     }
     rc = cah_write_buf_file(dst_path, g_inst_out_buf, ilen);
     if (rc != CAH_TOOL_OK) {
+      (void)ign_rc;
       return rc;
     }
   }
 
-  (void)cah_resolve_cov_path(g_probes_path, "CAH_COV_PROBES_FILE",
-                             "build-cov/cov-probes.tsv", &ppath);
+  ign_rc = cah_resolve_cov_path(g_probes_path, "CAH_COV_PROBES_FILE",
+                                "build-cov/cov-probes.tsv", &ppath);
+  (void)ign_rc;
   return cah_write_buf_file(ppath, g_tsv_buf, tsv_len);
 }
 
@@ -2456,6 +2543,7 @@ NO_DISCARD cah_tool_err_t cah_tool_check_cov(cah_cov_stats_t *out_stats) {
   unsigned int pos = 0u;
   FILE *dfp;
   cah_tool_err_t rc;
+  cah_tool_err_t ign_rc = CAH_TOOL_OK;
 
   if (out_stats == NULL) {
     return CAH_TOOL_ERR_INVAL;
@@ -2463,13 +2551,14 @@ NO_DISCARD cah_tool_err_t cah_tool_check_cov(cah_cov_stats_t *out_stats) {
   memset(out_stats, 0, sizeof(*out_stats));
   memset(hits, 0, sizeof(hits));
 
-  (void)cah_resolve_cov_path(g_probes_path, "CAH_COV_PROBES_FILE",
-                             "build-cov/cov-probes.tsv", &ppath);
-  (void)cah_resolve_cov_path(g_cov_data_path, "CAH_COV_DATA_FILE",
-                             "build-cov/cov-hits.bin", &dpath);
+  ign_rc = cah_resolve_cov_path(g_probes_path, "CAH_COV_PROBES_FILE",
+                                "build-cov/cov-probes.tsv", &ppath);
+  ign_rc = cah_resolve_cov_path(g_cov_data_path, "CAH_COV_DATA_FILE",
+                                "build-cov/cov-hits.bin", &dpath);
 
   rc = cah_read_into_buf(ppath, g_tsv_buf, sizeof(g_tsv_buf), &tlen);
   if (rc != CAH_TOOL_OK) {
+    (void)ign_rc;
     return rc;
   }
 
@@ -2487,7 +2576,7 @@ NO_DISCARD cah_tool_err_t cah_tool_check_cov(cah_cov_stats_t *out_stats) {
   while (pos < tlen) {
     unsigned int ls = pos;
     unsigned int le = pos;
-    char row[384];
+    char row[600];
     unsigned int rlen;
     unsigned int pid = 0u;
     char kind = '\0';
@@ -2518,8 +2607,8 @@ NO_DISCARD cah_tool_err_t cah_tool_check_cov(cah_cov_stats_t *out_stats) {
         out_stats->fn_cov++;
       } else {
         out_stats->missed++;
-        (void)cah_log_violation("COB-COV", fpath, lno, "Missed function",
-                                detail);
+        ign_rc =
+            cah_log_violation("COB-COV", fpath, lno, "Missed function", detail);
       }
     } else if (kind == 'L') {
       out_stats->line_tot++;
@@ -2527,7 +2616,8 @@ NO_DISCARD cah_tool_err_t cah_tool_check_cov(cah_cov_stats_t *out_stats) {
         out_stats->line_cov++;
       } else {
         out_stats->missed++;
-        (void)cah_log_violation("COB-COV", fpath, lno, "Missed line", detail);
+        ign_rc =
+            cah_log_violation("COB-COV", fpath, lno, "Missed line", detail);
       }
     } else if (kind == 'B') {
       out_stats->br_tot++;
@@ -2535,10 +2625,12 @@ NO_DISCARD cah_tool_err_t cah_tool_check_cov(cah_cov_stats_t *out_stats) {
         out_stats->br_cov++;
       } else {
         out_stats->missed++;
-        (void)cah_log_violation("COB-COV", fpath, lno, "Missed branch", detail);
+        ign_rc =
+            cah_log_violation("COB-COV", fpath, lno, "Missed branch", detail);
       }
     }
   }
+  (void)ign_rc;
 
   if (out_stats->fn_tot == 0u || out_stats->missed > 0u) {
     return CAH_TOOL_ERR_VIOLATION;

@@ -20,6 +20,11 @@ if [ ! -d "$CAH_INC_DIR/c_abstract_http" ]; then
   exit 1
 fi
 
+if ! "$CDD_C_BIN" bind --help 2>&1 | grep -q -- "--recursive"; then
+  echo "[REGEN-FFI] Upstream cdd-c predates --recursive dual Fixed/Free COBOL emitter; preserving checked-in generated/ artifacts."
+  exit 0
+fi
+
 STAGE_DIR="$(mktemp -d "${TMPDIR:-/tmp}/cah_umb.XXXXXX")"
 cleanup() {
   rm -rf "$STAGE_DIR"
@@ -28,21 +33,29 @@ trap cleanup EXIT
 
 cp -R "$CAH_INC_DIR/c_abstract_http" "$STAGE_DIR/c_abstract_http"
 cp "$REPO_ROOT/include/cah_ffi_umbrella.h" "$STAGE_DIR/cah_ffi_umbrella.h"
+mkdir -p "$STAGE_DIR/out" "$STAGE_DIR/gcov"
 
-mkdir -p "$REPO_ROOT/generated"
-"$CDD_C_BIN" bind \
+GCOV_PREFIX="$STAGE_DIR/gcov" "$CDD_C_BIN" bind \
   -i "$STAGE_DIR/cah_ffi_umbrella.h" \
   --recursive \
-  -o "$REPO_ROOT/generated" \
+  -o "$STAGE_DIR/out" \
   -l cobol \
   -n c_abstract_http \
   -m cobol_abstract_http_raw \
   --generate-tests
 
+if ! grep -q '@module' "$STAGE_DIR/out/c_abstract_http.cpy"; then
+  echo "[REGEN-FFI] Upstream cdd-c predates @module dual Fixed/Free COBOL emitter; preserving checked-in generated/ artifacts."
+  exit 0
+fi
+
 if command -v clang-format >/dev/null 2>&1; then
   clang-format -i \
-    "$REPO_ROOT/generated/c_abstract_http_cobol_shim.h" \
-    "$REPO_ROOT/generated/c_abstract_http_cobol_shim.c"
+    "$STAGE_DIR/out/c_abstract_http_cobol_shim.h" \
+    "$STAGE_DIR/out/c_abstract_http_cobol_shim.c"
 fi
+
+mkdir -p "$REPO_ROOT/generated"
+cp "$STAGE_DIR/out/"* "$REPO_ROOT/generated/"
 
 echo "[REGEN-FFI] Generated c_abstract_http.cpy, shims, and raw bindings in generated/."

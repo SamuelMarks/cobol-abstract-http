@@ -11,7 +11,7 @@ COV_BUILD_DIR="${COV_BUILD_DIR:-build-cov}"
 COBC="${COBC:-cobc}"
 
 echo "[COV 1/4] Building CMake coverage targets in $COV_BUILD_DIR..."
-cmake -S . -B "$COV_BUILD_DIR" \
+cmake -G "Unix Makefiles" -S . -B "$COV_BUILD_DIR" \
   -DCOBOL_ABSTRACT_HTTP_BUILD_TESTING=ON \
   -DCOBOL_ABSTRACT_HTTP_ENABLE_COVERAGE=ON \
   -DCOBOL_ABSTRACT_HTTP_STRICT_LINT=ON
@@ -73,7 +73,7 @@ INC_FLAGS=(
 )
 
 # Compile raw generated bindings + instrumented SDK & tool COBOL objects
-"$COBC" -c -fstatic-call --free "${INC_FLAGS[@]}" \
+"$COBC" -c --free "${INC_FLAGS[@]}" \
   -o "$INST_OBJ_DIR/cobol_abstract_http_raw.o" \
   generated/cobol_abstract_http_raw.cbl
 
@@ -85,23 +85,23 @@ for isrc in "$INST_SRC_DIR"/*.cbl; do
   iobj="$INST_OBJ_DIR/${base}.o"
   case "$base" in
     src_dialects_cobol60_*)
-      "$COBC" -c -fstatic-call -conf=config/dialects/cobol60.conf \
+      "$COBC" -c -fstatic-call --fixed -conf=config/dialects/cobol60.conf \
         -frelax-syntax-checks "${INC_FLAGS[@]}" -o "$iobj" "$isrc"
       ;;
     src_dialects_cobol61_*)
-      "$COBC" -c -fstatic-call -conf=config/dialects/cobol61.conf \
+      "$COBC" -c -fstatic-call --fixed -conf=config/dialects/cobol61.conf \
         -frelax-syntax-checks "${INC_FLAGS[@]}" -o "$iobj" "$isrc"
       ;;
     src_dialects_cobol61ext_*)
-      "$COBC" -c -fstatic-call -conf=config/dialects/cobol61ext.conf \
+      "$COBC" -c -fstatic-call --fixed -conf=config/dialects/cobol61ext.conf \
         -frelax-syntax-checks "${INC_FLAGS[@]}" -o "$iobj" "$isrc"
       ;;
     src_dialects_cobol65_*)
-      "$COBC" -c -fstatic-call -conf=config/dialects/cobol65.conf \
+      "$COBC" -c -fstatic-call --fixed -conf=config/dialects/cobol65.conf \
         -frelax-syntax-checks "${INC_FLAGS[@]}" -o "$iobj" "$isrc"
       ;;
     src_dialects_cobol74_*)
-      "$COBC" -c -fstatic-call -conf=config/dialects/cobol74.conf \
+      "$COBC" -c -fstatic-call --fixed -conf=config/dialects/cobol74.conf \
         -frelax-syntax-checks "${INC_FLAGS[@]}" -o "$iobj" "$isrc"
       ;;
     src_dialects_cobol2002_*)
@@ -162,6 +162,13 @@ if [ "$(uname -s)" = "Darwin" ]; then
     -Q "-Wl,-framework,Security"
     -Q "-Wl,-framework,CoreFoundation"
   )
+elif [ "$(uname -s)" = "Linux" ]; then
+  EXTRA_LD_FLAGS=(
+    -Q "-lcurl"
+    -Q "-lpthread"
+    -Q "-ldl"
+    -Q "-lm"
+  )
 fi
 
 run_inst_test() {
@@ -169,9 +176,10 @@ run_inst_test() {
   local tsrc="$2"
   shift 2
   local bin_out="$INST_BIN_DIR/$name"
-  "$COBC" -x -fstatic-call "$@" -A --coverage -Q --coverage "${EXTRA_LD_FLAGS[@]}" "${INC_FLAGS[@]}" \
+  "$COBC" -x -fstatic-call "$@" -Q --coverage "${EXTRA_LD_FLAGS[@]}" "${INC_FLAGS[@]}" \
     -o "$bin_out" "$tsrc" "${SDK_INST_OBJS[@]}" "${C_LINK_ARCHIVES[@]}"
   "$bin_out"
+  rm -f "$bin_out"
 }
 
 run_inst_test inst_raw_abi generated/cobol_abstract_http_raw_test.cbl --free
@@ -180,23 +188,25 @@ for s in TERRF THDLBUF THTTP TMULTI TOAUTH2 TWS TSSE TMOD; do
   run_inst_test "inst_$s" "tests/cobol/${s}.cbl" --fixed -A -Wno-invalid-source-encoding
 done
 
-"$COBC" -x -fstatic-call --fixed -A --coverage -Q --coverage "${EXTRA_LD_FLAGS[@]}" "${INC_FLAGS[@]}" \
+"$COBC" -x -fstatic-call --fixed -Q --coverage "${EXTRA_LD_FLAGS[@]}" "${INC_FLAGS[@]}" \
   -o "$INST_BIN_DIR/inst_TTOOLS" tests/cobol/TTOOLS.cbl \
   "${TOOL_INST_OBJS[@]}" "${SDK_INST_OBJS[@]}" "${C_LINK_ARCHIVES[@]}"
 "$INST_BIN_DIR/inst_TTOOLS"
 mkdir -p "$COV_BUILD_DIR/tmp-inst-arg"
 "$INST_BIN_DIR/inst_TTOOLS" "$COV_BUILD_DIR/tmp-inst-arg"
+rm -rf "$INST_BIN_DIR/inst_TTOOLS" "$COV_BUILD_DIR/tmp-inst-arg"
 
-run_inst_test inst_TD60 tests/dialects/TD60.cbl -conf=config/dialects/cobol60.conf -Wno-terminator
-run_inst_test inst_TD61 tests/dialects/TD61.cbl -conf=config/dialects/cobol61.conf -Wno-terminator
-run_inst_test inst_TD61EXT tests/dialects/TD61EXT.cbl -conf=config/dialects/cobol61ext.conf -Wno-terminator
-run_inst_test inst_TD65 tests/dialects/TD65.cbl -conf=config/dialects/cobol65.conf -Wno-terminator
-run_inst_test inst_TD68 tests/dialects/TD68.cbl -conf=config/dialects/cobol68.conf -Wno-terminator
-run_inst_test inst_TD74 tests/dialects/TD74.cbl -conf=config/dialects/cobol74.conf -Wno-terminator
-run_inst_test inst_TD85 tests/dialects/TD85.cbl -conf=config/dialects/cobol85.conf
+run_inst_test inst_TD60 tests/dialects/TD60.cbl --fixed -conf=config/dialects/cobol60.conf -Wno-terminator
+run_inst_test inst_TD61 tests/dialects/TD61.cbl --fixed -conf=config/dialects/cobol61.conf -Wno-terminator
+run_inst_test inst_TD61EXT tests/dialects/TD61EXT.cbl --fixed -conf=config/dialects/cobol61ext.conf -Wno-terminator
+run_inst_test inst_TD65 tests/dialects/TD65.cbl --fixed -conf=config/dialects/cobol65.conf -Wno-terminator
+run_inst_test inst_TD68 tests/dialects/TD68.cbl --fixed -conf=config/dialects/cobol68.conf -Wno-terminator
+run_inst_test inst_TD74 tests/dialects/TD74.cbl --fixed -conf=config/dialects/cobol74.conf -Wno-terminator
+run_inst_test inst_TD85 tests/dialects/TD85.cbl --fixed -conf=config/dialects/cobol85.conf
 run_inst_test inst_TD2002 tests/dialects/TD2002.cbl --free -conf=config/dialects/cobol2002.conf -Wno-pending -Wno-prototypes
 run_inst_test inst_TD2014 tests/dialects/TD2014.cbl --free -conf=config/dialects/cobol2014.conf
 run_inst_test inst_TD2023 tests/dialects/TD2023.cbl --free -conf=config/dialects/cobol2023.conf
 
 ./bin/cah-cov-check | tee "$COV_BUILD_DIR/cobol-coverage.txt"
+rm -rf "$INST_SRC_DIR" "$INST_OBJ_DIR" "$INST_BIN_DIR"
 echo "[COV] PASS: 100.00% C89 and COBOL function, line, and branch coverage verified."
