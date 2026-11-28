@@ -1037,3 +1037,24 @@ NO_DISCARD c_abstract_http_error_t cah_mock_signal_cond_async(
 #endif
   return C_ABSTRACT_HTTP_SUCCESS;
 }
+
+NO_DISCARD c_abstract_http_error_t cah_mock_open_udp_sock(int32_t *out_fd) {
+  cah_sock_t s;
+  if (out_fd == NULL) {
+    return C_ABSTRACT_HTTP_ERR_INVAL;
+  }
+  s = socket(AF_INET, SOCK_DGRAM, 0);
+  if (s == CAH_INVALID_SOCK) {
+    *out_fd = -1;
+    return C_ABSTRACT_HTTP_ERR_SYSCALL;
+  }
+  *out_fd = (int32_t)s;
+  return C_ABSTRACT_HTTP_SUCCESS;
+}
+
+NO_DISCARD c_abstract_http_error_t cah_mock_close_sock(int32_t fd) {
+  if (fd >= 0) {
+    cah_close_sock((cah_sock_t)fd);
+  }
+  return C_ABSTRACT_HTTP_SUCCESS;
+}

@@ -3879,6 +3879,45 @@ MAIN-ENTRY.
     GOBACK.
 END PROGRAM ABSTRACT-HTTP-THREAD-POOL-FREE.
 
+*> | @brief Creates a new TLS key.
+*> |
+*> | @param[out] key Pointer to the key pointer to initialize.
+*> | @param[in] destructor Optional callback to clean up values when a thread
+*> | exits.
+*> | @return 0 on success, or an error code on failure.
+*> |
+*> @module ABSTRACT-HTTP-TLS-KEY-CREATE
+*> @details Auto-generated COBOL FFI wrapper for C symbol abstract_http_tls_key_create.
+IDENTIFICATION DIVISION.
+PROGRAM-ID. ABSTRACT-HTTP-TLS-KEY-CREATE.
+DATA DIVISION.
+WORKING-STORAGE SECTION.
+COPY "c_abstract_http.cpy".
+LINKAGE SECTION.
+*> @record LS-ARG-0 FFI linkage parameter 0.
+01 LS-ARG-0 USAGE POINTER.
+*> @record LS-ARG-1 FFI linkage parameter 1.
+01 LS-ARG-1 USAGE PROGRAM-POINTER.
+*> @record LS-RET FFI scalar return slot.
+01 LS-RET USAGE BINARY-LONG SIGNED.
+*> @subprogram ABSTRACT-HTTP-TLS-KEY-CREATE Invoke C symbol abstract_http_tls_key_create.
+*> @param LS-ARG-0 Linkage argument 0.
+*> @param LS-ARG-1 Linkage argument 1.
+*> @param LS-RET Output return slot.
+*> @return Populates LS-RET when non-void and executes GOBACK.
+*> @errors Propagates C status via LS-RET; zero STOP RUN.
+PROCEDURE DIVISION USING LS-ARG-0 LS-ARG-1 LS-RET.
+*> @paragraph MAIN-ENTRY Marshal arguments and invoke C target.
+MAIN-ENTRY.
+    CALL "abstract_http_tls_key_create"
+        USING
+            BY REFERENCE LS-ARG-0
+            BY VALUE LS-ARG-1
+        RETURNING LS-RET
+    END-CALL
+    GOBACK.
+END PROGRAM ABSTRACT-HTTP-TLS-KEY-CREATE.
+
 *> | @brief Sets a thread-local value for the given key.
 *> |
 *> | @param[in] key The TLS key.

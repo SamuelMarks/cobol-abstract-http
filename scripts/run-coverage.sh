@@ -164,6 +164,7 @@ if [ "$(uname -s)" = "Darwin" ]; then
   )
 elif [ "$(uname -s)" = "Linux" ]; then
   EXTRA_LD_FLAGS=(
+    -Q "-Wl,--export-dynamic"
     -Q "-lcurl"
     -Q "-lpthread"
     -Q "-ldl"

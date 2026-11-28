@@ -244,10 +244,11 @@ cah_registry_register(cah_handle_kind_t kind, void *c_obj,
     uint32_t old_cap = g_cah_slot_cap;
     rc = cah_reg_keep_err(rc, cah_reg_ensure_capacity(old_cap * 2u));
     if (rc != C_ABSTRACT_HTTP_SUCCESS) {
+      c_abstract_http_error_t urc = cah_reg_unlock();
       wrc = cah_wire_set_error(out_err, CAH_COB_ERR_REGISTRY_FULL, 0, 0,
                                "cah_registry_register",
                                "Handle registry growth OOM");
-      return cah_reg_keep_err(rc, cah_reg_keep_err(cah_reg_unlock(), wrc));
+      return cah_reg_keep_err(rc, cah_reg_keep_err(urc, wrc));
     }
     chosen = old_cap;
   }
@@ -312,30 +313,30 @@ NO_DISCARD c_abstract_http_error_t cah_registry_resolve(
 
   idx = hdl->slot - 1u;
   if (g_cah_slots == NULL || idx >= g_cah_slot_cap) {
+    c_abstract_http_error_t urc = cah_reg_unlock();
     wrc = cah_wire_set_error(out_err, CAH_COB_ERR_NULL_HANDLE, 0, 0,
                              "cah_registry_resolve",
                              "Handle slot out of registry bounds");
-    return cah_reg_keep_err(
-        C_ABSTRACT_HTTP_ERR_INVAL,
-        cah_reg_keep_err(rc, cah_reg_keep_err(cah_reg_unlock(), wrc)));
+    return cah_reg_keep_err(C_ABSTRACT_HTTP_ERR_INVAL,
+                            cah_reg_keep_err(rc, cah_reg_keep_err(urc, wrc)));
   }
 
   if (!g_cah_slots[idx].in_use || g_cah_slots[idx].generation != hdl->gen) {
+    c_abstract_http_error_t urc = cah_reg_unlock();
     wrc = cah_wire_set_error(out_err, CAH_COB_ERR_STALE_GEN, 0, 0,
                              "cah_registry_resolve",
                              "Stale handle generation (use-after-free)");
-    return cah_reg_keep_err(
-        C_ABSTRACT_HTTP_ERR_INVAL,
-        cah_reg_keep_err(rc, cah_reg_keep_err(cah_reg_unlock(), wrc)));
+    return cah_reg_keep_err(C_ABSTRACT_HTTP_ERR_INVAL,
+                            cah_reg_keep_err(rc, cah_reg_keep_err(urc, wrc)));
   }
 
   if (g_cah_slots[idx].kind != expected_kind) {
+    c_abstract_http_error_t urc = cah_reg_unlock();
     wrc = cah_wire_set_error(out_err, CAH_COB_ERR_BAD_TAG, 0, 0,
                              "cah_registry_resolve",
                              "Registered slot kind mismatch");
-    return cah_reg_keep_err(
-        C_ABSTRACT_HTTP_ERR_INVAL,
-        cah_reg_keep_err(rc, cah_reg_keep_err(cah_reg_unlock(), wrc)));
+    return cah_reg_keep_err(C_ABSTRACT_HTTP_ERR_INVAL,
+                            cah_reg_keep_err(rc, cah_reg_keep_err(urc, wrc)));
   }
 
   *out_obj = g_cah_slots[idx].c_obj;
@@ -387,21 +388,21 @@ cah_registry_unregister(cah_handle_wire_t *hdl, cah_handle_kind_t expected_kind,
   idx = hdl->slot - 1u;
   if (g_cah_slots == NULL || idx >= g_cah_slot_cap ||
       !g_cah_slots[idx].in_use || g_cah_slots[idx].generation != hdl->gen) {
+    c_abstract_http_error_t urc = cah_reg_unlock();
     wrc = cah_wire_set_error(out_err, CAH_COB_ERR_STALE_GEN, 0, 0,
                              "cah_registry_unregister",
                              "Double-free or stale handle generation");
-    return cah_reg_keep_err(
-        C_ABSTRACT_HTTP_ERR_INVAL,
-        cah_reg_keep_err(rc, cah_reg_keep_err(cah_reg_unlock(), wrc)));
+    return cah_reg_keep_err(C_ABSTRACT_HTTP_ERR_INVAL,
+                            cah_reg_keep_err(rc, cah_reg_keep_err(urc, wrc)));
   }
 
   if (g_cah_slots[idx].kind != expected_kind) {
+    c_abstract_http_error_t urc = cah_reg_unlock();
     wrc = cah_wire_set_error(out_err, CAH_COB_ERR_BAD_TAG, 0, 0,
                              "cah_registry_unregister",
                              "Registered slot kind mismatch");
-    return cah_reg_keep_err(
-        C_ABSTRACT_HTTP_ERR_INVAL,
-        cah_reg_keep_err(rc, cah_reg_keep_err(cah_reg_unlock(), wrc)));
+    return cah_reg_keep_err(C_ABSTRACT_HTTP_ERR_INVAL,
+                            cah_reg_keep_err(rc, cah_reg_keep_err(urc, wrc)));
   }
 
   *out_obj = g_cah_slots[idx].c_obj;

@@ -94,9 +94,9 @@ NO_DISCARD c_abstract_http_error_t cah_cb_queue_init(size_t capacity) {
   void *mem = NULL;
   c_abstract_http_error_t rc;
 
+  rc = cah_cb_queue_shutdown();
   rc = cah_cb_keep_err(
-      cah_cb_queue_shutdown(),
-      cah_bridge_alloc(eff_cap * sizeof(cah_ring_entry_t), &mem));
+      rc, cah_bridge_alloc(eff_cap * sizeof(cah_ring_entry_t), &mem));
   if (rc != C_ABSTRACT_HTTP_SUCCESS) {
     return rc;
   }

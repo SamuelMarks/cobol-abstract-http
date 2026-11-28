@@ -802,7 +802,8 @@ cah_ffi_global_init(cah_error_wire_t *out_err) {
     rc = cah_cb_queue_init(256u);
   }
   if (rc == C_ABSTRACT_HTTP_SUCCESS) {
-    rc = cah_keep_err(transport_global_init(), http_raw_global_init());
+    rc = transport_global_init();
+    rc = cah_keep_err(rc, http_raw_global_init());
   }
   return cah_wire_from_c_err(out_err, rc, "cah_ffi_global_init");
 }
@@ -827,12 +828,13 @@ cah_ffi_config_create(cah_handle_wire_t *out_cfg, cah_error_wire_t *out_err) {
     return cah_wire_from_c_err(out_err, rc, "cah_ffi_config_create");
   }
   cfg = (struct HttpConfig *)mem;
+  rc = http_config_init(cfg);
   rc = cah_keep_err(
-      http_config_init(cfg),
-      cah_registry_register(CAH_KIND_CONFIG, cfg, out_cfg, out_err));
+      rc, cah_registry_register(CAH_KIND_CONFIG, cfg, out_cfg, out_err));
   if (rc != C_ABSTRACT_HTTP_SUCCESS) {
     c_abstract_http_error_t frc = http_config_free(cfg);
-    return cah_keep_err(rc, cah_keep_err(frc, cah_bridge_free(cfg)));
+    frc = cah_keep_err(frc, cah_bridge_free(cfg));
+    return cah_keep_err(rc, frc);
   }
   return C_ABSTRACT_HTTP_SUCCESS;
 }
@@ -1107,15 +1109,17 @@ NO_DISCARD c_abstract_http_error_t cah_ffi_client_create(
         rc, cah_registry_resolve(cfg_hdl, CAH_KIND_CONFIG, &cfg_obj, out_err));
     if (rc != C_ABSTRACT_HTTP_SUCCESS) {
       c_abstract_http_error_t frc = http_client_free(&cw->client);
-      return cah_keep_err(rc, cah_keep_err(frc, cah_bridge_free(cw)));
+      frc = cah_keep_err(frc, cah_bridge_free(cw));
+      return cah_keep_err(rc, frc);
     }
     rc =
         cah_copy_config(&cw->client.config, (const struct HttpConfig *)cfg_obj);
     if (rc != C_ABSTRACT_HTTP_SUCCESS) {
       c_abstract_http_error_t frc = http_client_free(&cw->client);
-      return cah_keep_err(
-          cah_wire_from_c_err(out_err, rc, "cah_ffi_client_create"),
-          cah_keep_err(frc, cah_bridge_free(cw)));
+      c_abstract_http_error_t wrc =
+          cah_wire_from_c_err(out_err, rc, "cah_ffi_client_create");
+      frc = cah_keep_err(frc, cah_bridge_free(cw));
+      return cah_keep_err(wrc, frc);
     }
   }
 
@@ -1126,12 +1130,13 @@ NO_DISCARD c_abstract_http_error_t cah_ffi_client_create(
         rc, http_raw_config_apply(cw->client.transport, &cw->client.config));
     if (rc != C_ABSTRACT_HTTP_SUCCESS) {
       c_abstract_http_error_t frc = http_raw_context_free(cw->client.transport);
+      c_abstract_http_error_t wrc;
       cw->client.transport = NULL;
       cw->client.config.cookie_jar = NULL;
       frc = cah_keep_err(frc, http_client_free(&cw->client));
-      return cah_keep_err(
-          cah_wire_from_c_err(out_err, rc, "cah_ffi_client_create"),
-          cah_keep_err(frc, cah_bridge_free(cw)));
+      frc = cah_keep_err(frc, cah_bridge_free(cw));
+      wrc = cah_wire_from_c_err(out_err, rc, "cah_ffi_client_create");
+      return cah_keep_err(wrc, frc);
     }
     cw->client.send = http_raw_send;
     cw->client.send_multi = http_raw_send_multi;
@@ -1148,7 +1153,8 @@ NO_DISCARD c_abstract_http_error_t cah_ffi_client_create(
                              : transport_factory_cleanup_client(&cw->client);
     cw->client.config.cookie_jar = NULL;
     frc = cah_keep_err(frc, http_client_free(&cw->client));
-    return cah_keep_err(rc, cah_keep_err(frc, cah_bridge_free(cw)));
+    frc = cah_keep_err(frc, cah_bridge_free(cw));
+    return cah_keep_err(rc, frc);
   }
   return C_ABSTRACT_HTTP_SUCCESS;
 }
@@ -1233,12 +1239,13 @@ NO_DISCARD c_abstract_http_error_t cah_ffi_headers_op(
       return cah_wire_from_c_err(out_err, rc, "cah_ffi_headers_op");
     }
     hdrs = (struct HttpHeaders *)mem;
+    rc = http_headers_init(hdrs);
     rc = cah_keep_err(
-        http_headers_init(hdrs),
-        cah_registry_register(CAH_KIND_HDRS, hdrs, hdrs_hdl, out_err));
+        rc, cah_registry_register(CAH_KIND_HDRS, hdrs, hdrs_hdl, out_err));
     if (rc != C_ABSTRACT_HTTP_SUCCESS) {
-      return cah_keep_err(
-          rc, cah_keep_err(http_headers_free(hdrs), cah_bridge_free(hdrs)));
+      c_abstract_http_error_t frc = http_headers_free(hdrs);
+      frc = cah_keep_err(frc, cah_bridge_free(hdrs));
+      return cah_keep_err(rc, frc);
     }
     return C_ABSTRACT_HTTP_SUCCESS;
   }
@@ -1271,7 +1278,8 @@ NO_DISCARD c_abstract_http_error_t cah_ffi_headers_op(
       return cah_keep_err(rc, cah_bridge_free(k));
     }
     rc = http_headers_add(hdrs, k, v);
-    rc = cah_keep_err(rc, cah_keep_err(cah_bridge_free(k), cah_bridge_free(v)));
+    rc = cah_keep_err(rc, cah_bridge_free(k));
+    rc = cah_keep_err(rc, cah_bridge_free(v));
     return cah_wire_from_c_err(out_err, rc, "cah_ffi_headers_op");
   }
   if (op == 3) {
@@ -1347,12 +1355,13 @@ NO_DISCARD c_abstract_http_error_t cah_ffi_cookie_jar_op(
       return cah_wire_from_c_err(out_err, rc, "cah_ffi_cookie_jar_op");
     }
     jar = (struct HttpCookieJar *)mem;
+    rc = http_cookie_jar_init(jar);
     rc = cah_keep_err(
-        http_cookie_jar_init(jar),
-        cah_registry_register(CAH_KIND_JAR, jar, jar_hdl, out_err));
+        rc, cah_registry_register(CAH_KIND_JAR, jar, jar_hdl, out_err));
     if (rc != C_ABSTRACT_HTTP_SUCCESS) {
-      return cah_keep_err(
-          rc, cah_keep_err(http_cookie_jar_free(jar), cah_bridge_free(jar)));
+      c_abstract_http_error_t frc = http_cookie_jar_free(jar);
+      frc = cah_keep_err(frc, cah_bridge_free(jar));
+      return cah_keep_err(rc, frc);
     }
     return C_ABSTRACT_HTTP_SUCCESS;
   }
@@ -1385,7 +1394,8 @@ NO_DISCARD c_abstract_http_error_t cah_ffi_cookie_jar_op(
       return cah_keep_err(rc, cah_bridge_free(n));
     }
     rc = http_cookie_jar_set(jar, n, v);
-    rc = cah_keep_err(rc, cah_keep_err(cah_bridge_free(n), cah_bridge_free(v)));
+    rc = cah_keep_err(rc, cah_bridge_free(n));
+    rc = cah_keep_err(rc, cah_bridge_free(v));
     return cah_wire_from_c_err(out_err, rc, "cah_ffi_cookie_jar_op");
   }
   if (op == 3) {
@@ -1478,12 +1488,13 @@ NO_DISCARD c_abstract_http_error_t cah_ffi_multipart_op(
       return cah_wire_from_c_err(out_err, rc, "cah_ffi_multipart_op");
     }
     parts = (struct HttpParts *)mem;
+    rc = http_parts_init(parts);
     rc = cah_keep_err(
-        http_parts_init(parts),
-        cah_registry_register(CAH_KIND_PARTS, parts, hdl, out_err));
+        rc, cah_registry_register(CAH_KIND_PARTS, parts, hdl, out_err));
     if (rc != C_ABSTRACT_HTTP_SUCCESS) {
-      return cah_keep_err(
-          rc, cah_keep_err(http_parts_free(parts), cah_bridge_free(parts)));
+      c_abstract_http_error_t frc = http_parts_free(parts);
+      frc = cah_keep_err(frc, cah_bridge_free(parts));
+      return cah_keep_err(rc, frc);
     }
     return C_ABSTRACT_HTTP_SUCCESS;
   }
@@ -1561,8 +1572,8 @@ NO_DISCARD c_abstract_http_error_t cah_ffi_multipart_op(
       return cah_keep_err(rc, cah_bridge_free(hk));
     }
     rc = http_request_add_part_header_last(&rw->req, hk, hv);
-    rc = cah_keep_err(rc,
-                      cah_keep_err(cah_bridge_free(hk), cah_bridge_free(hv)));
+    rc = cah_keep_err(rc, cah_bridge_free(hk));
+    rc = cah_keep_err(rc, cah_bridge_free(hv));
     return cah_wire_from_c_err(out_err, rc, "cah_ffi_multipart_op");
   }
   if (op == 4) {
@@ -1593,12 +1604,13 @@ cah_ffi_request_op(int32_t op, cah_handle_wire_t *req_hdl, int32_t int_arg,
       return cah_wire_from_c_err(out_err, rc, "cah_ffi_request_op");
     }
     rw = (cah_req_wrap_t *)mem;
-    rc =
-        cah_keep_err(http_request_init(&rw->req),
-                     cah_registry_register(CAH_KIND_REQ, rw, req_hdl, out_err));
+    rc = http_request_init(&rw->req);
+    rc = cah_keep_err(
+        rc, cah_registry_register(CAH_KIND_REQ, rw, req_hdl, out_err));
     if (rc != C_ABSTRACT_HTTP_SUCCESS) {
-      return cah_keep_err(
-          rc, cah_keep_err(http_request_free(&rw->req), cah_bridge_free(rw)));
+      c_abstract_http_error_t frc = http_request_free(&rw->req);
+      frc = cah_keep_err(frc, cah_bridge_free(rw));
+      return cah_keep_err(rc, frc);
     }
     return C_ABSTRACT_HTTP_SUCCESS;
   }
@@ -1658,7 +1670,8 @@ cah_ffi_request_op(int32_t op, cah_handle_wire_t *req_hdl, int32_t int_arg,
       return cah_keep_err(rc, cah_bridge_free(k));
     }
     rc = http_headers_add(&rw->req.headers, k, v);
-    rc = cah_keep_err(rc, cah_keep_err(cah_bridge_free(k), cah_bridge_free(v)));
+    rc = cah_keep_err(rc, cah_bridge_free(k));
+    rc = cah_keep_err(rc, cah_bridge_free(v));
     return cah_wire_from_c_err(out_err, rc, "cah_ffi_request_op");
   }
   if (op == 5) {
@@ -1739,9 +1752,8 @@ NO_DISCARD c_abstract_http_error_t cah_ffi_send(
 
   if (force_raw != 0) {
     struct HttpTransportContext *raw_ctx = NULL;
-    c_abstract_http_error_t rci =
-        cah_keep_err(http_raw_context_init(&raw_ctx),
-                     http_raw_config_apply(raw_ctx, &cw->client.config));
+    c_abstract_http_error_t rci = http_raw_context_init(&raw_ctx);
+    rci = cah_keep_err(rci, http_raw_config_apply(raw_ctx, &cw->client.config));
     if (rci == C_ABSTRACT_HTTP_SUCCESS) {
       rc = http_raw_send(raw_ctx, &rw->req, &res);
     } else {
@@ -1899,12 +1911,13 @@ cah_ffi_multi_op(int32_t op, cah_handle_wire_t *primary_hdl,
       return cah_wire_from_c_err(out_err, rc, "cah_ffi_multi_op");
     }
     mw = (cah_multi_wrap_t *)mem;
+    rc = http_multi_request_init(&mw->multi);
     rc = cah_keep_err(
-        http_multi_request_init(&mw->multi),
-        cah_registry_register(CAH_KIND_MULTI, mw, primary_hdl, out_err));
+        rc, cah_registry_register(CAH_KIND_MULTI, mw, primary_hdl, out_err));
     if (rc != C_ABSTRACT_HTTP_SUCCESS) {
-      return cah_keep_err(rc, cah_keep_err(http_multi_request_free(&mw->multi),
-                                           cah_bridge_free(mw)));
+      c_abstract_http_error_t frc = http_multi_request_free(&mw->multi);
+      frc = cah_keep_err(frc, cah_bridge_free(mw));
+      return cah_keep_err(rc, frc);
     }
     return C_ABSTRACT_HTTP_SUCCESS;
   }
@@ -2440,7 +2453,8 @@ NO_DISCARD c_abstract_http_error_t cah_ffi_ws_op(
         ww->c.subprotocols = ww->subproto_str;
       }
     }
-    rc = cah_keep_err(c_abstract_http_ws_init(&ww->req_wrap->req, &ww->c),
+    rc = c_abstract_http_ws_init(&ww->req_wrap->req, &ww->c);
+    rc = cah_keep_err(rc,
                       cah_registry_register(CAH_KIND_WS, ww, ws_hdl, out_err));
     if (rc != C_ABSTRACT_HTTP_SUCCESS) {
       c_abstract_http_error_t frc = c_abstract_http_ws_free(&ww->req_wrap->req);
@@ -2448,9 +2462,9 @@ NO_DISCARD c_abstract_http_error_t cah_ffi_ws_op(
       ww->req_wrap->req.on_chunk_user_data = NULL;
       ww->req_wrap->req.read_chunk = NULL;
       ww->req_wrap->req.read_chunk_user_data = NULL;
-      return cah_keep_err(
-          rc, cah_keep_err(frc, cah_keep_err(cah_bridge_free(ww->subproto_str),
-                                             cah_bridge_free(ww))));
+      frc = cah_keep_err(frc, cah_bridge_free(ww->subproto_str));
+      frc = cah_keep_err(frc, cah_bridge_free(ww));
+      return cah_keep_err(rc, frc);
     }
     return C_ABSTRACT_HTTP_SUCCESS;
   }
@@ -2602,15 +2616,15 @@ NO_DISCARD c_abstract_http_error_t cah_ffi_sse_op(
         sw->c.last_event_id = sw->last_id_str;
       }
     }
-    rc =
-        cah_keep_err(c_abstract_http_sse_init(&sw->req_wrap->req, &sw->c),
-                     cah_registry_register(CAH_KIND_SSE, sw, sse_hdl, out_err));
+    rc = c_abstract_http_sse_init(&sw->req_wrap->req, &sw->c);
+    rc = cah_keep_err(
+        rc, cah_registry_register(CAH_KIND_SSE, sw, sse_hdl, out_err));
     if (rc != C_ABSTRACT_HTTP_SUCCESS) {
       c_abstract_http_error_t frc =
           c_abstract_http_sse_free(&sw->req_wrap->req);
-      return cah_keep_err(
-          rc, cah_keep_err(frc, cah_keep_err(cah_bridge_free(sw->last_id_str),
-                                             cah_bridge_free(sw))));
+      frc = cah_keep_err(frc, cah_bridge_free(sw->last_id_str));
+      frc = cah_keep_err(frc, cah_bridge_free(sw));
+      return cah_keep_err(rc, frc);
     }
     return C_ABSTRACT_HTTP_SUCCESS;
   }
@@ -2710,13 +2724,14 @@ cah_mod_loop_op(int32_t op, cah_handle_wire_t *hdl_a, int64_t *io_i64,
       rc = http_loop_init_with_backend(&lw->loop, be);
     }
     if (rc != C_ABSTRACT_HTTP_SUCCESS) {
-      return cah_keep_err(cah_wire_from_c_err(out_err, rc, "cah_mod_loop_op"),
-                          cah_bridge_free(lw));
+      wrc = cah_wire_from_c_err(out_err, rc, "cah_mod_loop_op");
+      return cah_keep_err(wrc, cah_bridge_free(lw));
     }
     rc = cah_registry_register(CAH_KIND_LOOP, lw, hdl_a, out_err);
     if (rc != C_ABSTRACT_HTTP_SUCCESS) {
-      return cah_keep_err(
-          rc, cah_keep_err(http_loop_free(lw->loop), cah_bridge_free(lw)));
+      c_abstract_http_error_t frc = http_loop_free(lw->loop);
+      frc = cah_keep_err(frc, cah_bridge_free(lw));
+      return cah_keep_err(rc, frc);
     }
     return C_ABSTRACT_HTTP_SUCCESS;
   }
@@ -2826,7 +2841,8 @@ static NO_DISCARD c_abstract_http_error_t cah_mod_thrd_op(
   switch (op) {
   case 1: { /* mutex_init */
     struct AbstractHttpMutex *mtx = NULL;
-    rc = cah_keep_err(abstract_http_mutex_init(&mtx),
+    rc = abstract_http_mutex_init(&mtx);
+    rc = cah_keep_err(rc,
                       cah_registry_register(CAH_KIND_MTX, mtx, hdl_a, out_err));
     if (rc != C_ABSTRACT_HTTP_SUCCESS) {
       return cah_keep_err(rc, abstract_http_mutex_free(mtx));
@@ -2852,9 +2868,9 @@ static NO_DISCARD c_abstract_http_error_t cah_mod_thrd_op(
     break;
   case 5: { /* cond_init */
     struct AbstractHttpCond *cnd = NULL;
-    rc =
-        cah_keep_err(abstract_http_cond_init(&cnd),
-                     cah_registry_register(CAH_KIND_COND, cnd, hdl_a, out_err));
+    rc = abstract_http_cond_init(&cnd);
+    rc = cah_keep_err(
+        rc, cah_registry_register(CAH_KIND_COND, cnd, hdl_a, out_err));
     if (rc != C_ABSTRACT_HTTP_SUCCESS) {
       return cah_keep_err(rc, abstract_http_cond_free(cnd));
     }
@@ -2897,12 +2913,13 @@ static NO_DISCARD c_abstract_http_error_t cah_mod_thrd_op(
       return cah_wire_from_c_err(out_err, rc, "cah_mod_thrd_op");
     }
     pw = (cah_pool_wrap_t *)mem;
-    rc = cah_keep_err(abstract_http_thread_pool_init(&pw->pool, nth),
+    rc = abstract_http_thread_pool_init(&pw->pool, nth);
+    rc = cah_keep_err(rc,
                       cah_registry_register(CAH_KIND_POOL, pw, hdl_a, out_err));
     if (rc != C_ABSTRACT_HTTP_SUCCESS) {
-      return cah_keep_err(rc,
-                          cah_keep_err(abstract_http_thread_pool_free(pw->pool),
-                                       cah_bridge_free(pw)));
+      c_abstract_http_error_t frc = abstract_http_thread_pool_free(pw->pool);
+      frc = cah_keep_err(frc, cah_bridge_free(pw));
+      return cah_keep_err(rc, frc);
     }
     return C_ABSTRACT_HTTP_SUCCESS;
   }
@@ -2949,12 +2966,13 @@ static NO_DISCARD c_abstract_http_error_t cah_mod_thrd_op(
       return cah_wire_from_c_err(out_err, rc, "cah_mod_thrd_op");
     }
     tw = (cah_tls_wrap_t *)mem;
-    rc = cah_keep_err(abstract_http_tls_key_create(&tw->key, NULL),
+    rc = abstract_http_tls_key_create(&tw->key, NULL);
+    rc = cah_keep_err(rc,
                       cah_registry_register(CAH_KIND_TLS, tw, hdl_a, out_err));
     if (rc != C_ABSTRACT_HTTP_SUCCESS) {
-      return cah_keep_err(rc,
-                          cah_keep_err(abstract_http_tls_key_delete(tw->key),
-                                       cah_bridge_free(tw)));
+      c_abstract_http_error_t frc = abstract_http_tls_key_delete(tw->key);
+      frc = cah_keep_err(frc, cah_bridge_free(tw));
+      return cah_keep_err(rc, frc);
     }
     return C_ABSTRACT_HTTP_SUCCESS;
   }
@@ -3029,14 +3047,14 @@ cah_ffi_modality_op(int32_t group, int32_t op, cah_handle_wire_t *hdl_a,
         return cah_wire_from_c_err(out_err, rc, "cah_ffi_modality_op");
       }
       cw = (cah_coro_wrap_t *)mem;
+      rc = abstract_http_coroutine_init(&cw->coro, st_sz, cah_tramp_coroutine,
+                                        &cw->cb);
       rc = cah_keep_err(
-          abstract_http_coroutine_init(&cw->coro, st_sz, cah_tramp_coroutine,
-                                       &cw->cb),
-          cah_registry_register(CAH_KIND_CORO, cw, hdl_a, out_err));
+          rc, cah_registry_register(CAH_KIND_CORO, cw, hdl_a, out_err));
       if (rc != C_ABSTRACT_HTTP_SUCCESS) {
-        return cah_keep_err(rc,
-                            cah_keep_err(abstract_http_coroutine_free(cw->coro),
-                                         cah_bridge_free(cw)));
+        c_abstract_http_error_t frc = abstract_http_coroutine_free(cw->coro);
+        frc = cah_keep_err(frc, cah_bridge_free(cw));
+        return cah_keep_err(rc, frc);
       }
       return C_ABSTRACT_HTTP_SUCCESS;
     }
@@ -3076,9 +3094,9 @@ cah_ffi_modality_op(int32_t group, int32_t op, cah_handle_wire_t *hdl_a,
   if (group == 4) { /* MessageBus & Actor */
     if (op == 1) {
       struct AbstractHttpMessageBus *bus = NULL;
+      rc = abstract_http_message_bus_init(&bus);
       rc = cah_keep_err(
-          abstract_http_message_bus_init(&bus),
-          cah_registry_register(CAH_KIND_BUS, bus, hdl_a, out_err));
+          rc, cah_registry_register(CAH_KIND_BUS, bus, hdl_a, out_err));
       if (rc != C_ABSTRACT_HTTP_SUCCESS)
         return cah_keep_err(rc, abstract_http_message_bus_free(bus));
       return C_ABSTRACT_HTTP_SUCCESS;
@@ -3105,15 +3123,16 @@ cah_ffi_modality_op(int32_t group, int32_t op, cah_handle_wire_t *hdl_a,
       if (rc != C_ABSTRACT_HTTP_SUCCESS)
         return rc;
       rc = cah_bridge_alloc(sizeof(cah_actor_wrap_t), &mem);
-      if (rc != C_ABSTRACT_HTTP_SUCCESS)
-        return cah_keep_err(
-            cah_wire_from_c_err(out_err, rc, "cah_ffi_modality_op"),
-            cah_bridge_free(nm));
+      if (rc != C_ABSTRACT_HTTP_SUCCESS) {
+        c_abstract_http_error_t wrc =
+            cah_wire_from_c_err(out_err, rc, "cah_ffi_modality_op");
+        return cah_keep_err(wrc, cah_bridge_free(nm));
+      }
       aw = (cah_actor_wrap_t *)mem;
-      rc = cah_keep_err(abstract_http_actor_spawn(
-                            (struct AbstractHttpMessageBus *)obj, nm,
-                            cah_tramp_actor_handler, &aw->cb, &aw->actor),
-                        cah_bridge_free(nm));
+      rc = abstract_http_actor_spawn((struct AbstractHttpMessageBus *)obj, nm,
+                                     cah_tramp_actor_handler, &aw->cb,
+                                     &aw->actor);
+      rc = cah_keep_err(rc, cah_bridge_free(nm));
       rc = cah_keep_err(
           rc, cah_registry_register(CAH_KIND_ACT, aw, hdl_b, out_err));
       if (rc != C_ABSTRACT_HTTP_SUCCESS)
@@ -3142,10 +3161,11 @@ cah_ffi_modality_op(int32_t group, int32_t op, cah_handle_wire_t *hdl_a,
           size_t ncap = (aw->payload_cap == 0u) ? 8u : (aw->payload_cap * 2u);
           void *narr = NULL;
           rc = cah_bridge_realloc(aw->payloads, ncap * sizeof(char *), &narr);
-          if (rc != C_ABSTRACT_HTTP_SUCCESS)
-            return cah_keep_err(
-                cah_wire_from_c_err(out_err, rc, "cah_ffi_modality_op"),
-                cah_bridge_free(pl));
+          if (rc != C_ABSTRACT_HTTP_SUCCESS) {
+            c_abstract_http_error_t wrc =
+                cah_wire_from_c_err(out_err, rc, "cah_ffi_modality_op");
+            return cah_keep_err(wrc, cah_bridge_free(pl));
+          }
           aw->payloads = (char **)narr;
           aw->payload_cap = ncap;
         }
@@ -3199,12 +3219,14 @@ cah_ffi_modality_op(int32_t group, int32_t op, cah_handle_wire_t *hdl_a,
       if (rc != C_ABSTRACT_HTTP_SUCCESS)
         return cah_wire_from_c_err(out_err, rc, "cah_ffi_modality_op");
       pp = (struct AbstractHttpIpcPipe *)mem;
+      rc = abstract_http_ipc_pipe_init(pp);
       rc = cah_keep_err(
-          abstract_http_ipc_pipe_init(pp),
-          cah_registry_register(CAH_KIND_PIPE, pp, hdl_a, out_err));
-      if (rc != C_ABSTRACT_HTTP_SUCCESS)
-        return cah_keep_err(rc, cah_keep_err(abstract_http_ipc_pipe_free(pp),
-                                             cah_bridge_free(pp)));
+          rc, cah_registry_register(CAH_KIND_PIPE, pp, hdl_a, out_err));
+      if (rc != C_ABSTRACT_HTTP_SUCCESS) {
+        c_abstract_http_error_t frc = abstract_http_ipc_pipe_free(pp);
+        frc = cah_keep_err(frc, cah_bridge_free(pp));
+        return cah_keep_err(rc, frc);
+      }
       return C_ABSTRACT_HTTP_SUCCESS;
     }
     if (op == 2) { /* pipe_free */
@@ -3233,9 +3255,9 @@ cah_ffi_modality_op(int32_t group, int32_t op, cah_handle_wire_t *hdl_a,
         return rc;
       rc = cah_bridge_alloc(sizeof(ulen) + wlen, &frame);
       if (rc != C_ABSTRACT_HTTP_SUCCESS) {
-        return cah_keep_err(
-            cah_wire_from_c_err(out_err, rc, "cah_ffi_modality_op"),
-            cah_bridge_free(wdata));
+        c_abstract_http_error_t wrc =
+            cah_wire_from_c_err(out_err, rc, "cah_ffi_modality_op");
+        return cah_keep_err(wrc, cah_bridge_free(wdata));
       }
       ulen = (uint32_t)wlen;
       memcpy(frame, &ulen, sizeof(ulen));
@@ -3244,8 +3266,8 @@ cah_ffi_modality_op(int32_t group, int32_t op, cah_handle_wire_t *hdl_a,
       }
       rc =
           abstract_http_ipc_write(pp->write_handle, frame, sizeof(ulen) + wlen);
-      rc = cah_keep_err(
-          rc, cah_keep_err(cah_bridge_free(frame), cah_bridge_free(wdata)));
+      rc = cah_keep_err(rc, cah_bridge_free(frame));
+      rc = cah_keep_err(rc, cah_bridge_free(wdata));
       return cah_wire_from_c_err(out_err, rc, "cah_ffi_modality_op");
     }
     if (op == 4) { /* ipc_read */
@@ -3265,9 +3287,9 @@ cah_ffi_modality_op(int32_t group, int32_t op, cah_handle_wire_t *hdl_a,
           return cah_wire_from_c_err(out_err, rc, "cah_ffi_modality_op");
         rc = abstract_http_ipc_read(pp->read_handle, rdata, (size_t)ulen);
         if (rc != C_ABSTRACT_HTTP_SUCCESS) {
-          return cah_keep_err(
-              cah_wire_from_c_err(out_err, rc, "cah_ffi_modality_op"),
-              cah_bridge_free(rdata));
+          c_abstract_http_error_t wrc =
+              cah_wire_from_c_err(out_err, rc, "cah_ffi_modality_op");
+          return cah_keep_err(wrc, cah_bridge_free(rdata));
         }
       }
       rc = cah_bytes_to_desc(rdata, (size_t)ulen, desc, buf, out_err);
@@ -3332,20 +3354,21 @@ cah_ffi_modality_op(int32_t group, int32_t op, cah_handle_wire_t *hdl_a,
         return rc;
       rc = cah_bridge_alloc(sizeof(struct HttpResponse), &rmem);
       if (rc != C_ABSTRACT_HTTP_SUCCESS) {
-        return cah_keep_err(
-            cah_wire_from_c_err(out_err, rc, "cah_ffi_modality_op"),
-            cah_bridge_free(rb));
+        c_abstract_http_error_t wrc =
+            cah_wire_from_c_err(out_err, rc, "cah_ffi_modality_op");
+        return cah_keep_err(wrc, cah_bridge_free(rb));
       }
       res = (struct HttpResponse *)rmem;
-      rc = cah_keep_err(
-          http_response_init(res),
-          abstract_http_ipc_deserialize_response((const char *)rb, rlen, res));
+      rc = http_response_init(res);
+      rc = cah_keep_err(rc, abstract_http_ipc_deserialize_response(
+                                (const char *)rb, rlen, res));
       rc = cah_keep_err(rc, cah_bridge_free(rb));
       if (rc != C_ABSTRACT_HTTP_SUCCESS) {
         c_abstract_http_error_t frc = http_response_free(res);
+        c_abstract_http_error_t wrc =
+            cah_wire_from_c_err(out_err, rc, "cah_ffi_modality_op");
         free(res);
-        return cah_keep_err(
-            cah_wire_from_c_err(out_err, rc, "cah_ffi_modality_op"), frc);
+        return cah_keep_err(wrc, frc);
       }
       rc = cah_registry_register(CAH_KIND_RES, res, hdl_a, out_err);
       if (rc != C_ABSTRACT_HTTP_SUCCESS) {
@@ -3367,13 +3390,14 @@ cah_ffi_modality_op(int32_t group, int32_t op, cah_handle_wire_t *hdl_a,
       if (rc != C_ABSTRACT_HTTP_SUCCESS)
         return cah_wire_from_c_err(out_err, rc, "cah_ffi_modality_op");
       rc = cah_bridge_alloc(sizeof(struct AbstractHttpIpcPipe), &c2p_m);
-      if (rc != C_ABSTRACT_HTTP_SUCCESS)
-        return cah_keep_err(
-            cah_wire_from_c_err(out_err, rc, "cah_ffi_modality_op"),
-            cah_bridge_free(p2c_m));
+      if (rc != C_ABSTRACT_HTTP_SUCCESS) {
+        c_abstract_http_error_t wrc =
+            cah_wire_from_c_err(out_err, rc, "cah_ffi_modality_op");
+        return cah_keep_err(wrc, cah_bridge_free(p2c_m));
+      }
+      rc = abstract_http_ipc_pipe_init((struct AbstractHttpIpcPipe *)p2c_m);
       rc = cah_keep_err(
-          abstract_http_ipc_pipe_init((struct AbstractHttpIpcPipe *)p2c_m),
-          abstract_http_ipc_pipe_init((struct AbstractHttpIpcPipe *)c2p_m));
+          rc, abstract_http_ipc_pipe_init((struct AbstractHttpIpcPipe *)c2p_m));
       rc = cah_keep_err(rc, abstract_http_process_spawn(
                                 &proc, (struct AbstractHttpIpcPipe *)p2c_m,
                                 (struct AbstractHttpIpcPipe *)c2p_m));
@@ -3434,9 +3458,9 @@ cah_ffi_modality_op(int32_t group, int32_t op, cah_handle_wire_t *hdl_a,
         return cah_wire_from_c_err(out_err, rc, "cah_ffi_modality_op");
       pb = (struct CmpProgressBinding *)mem;
       pb->cancel_requested = (io_i32 != NULL) ? (int)(*io_i32) : 0;
+      rc = cmp_http_bind_request(&((cah_req_wrap_t *)robj)->req, pb);
       rc = cah_keep_err(
-          cmp_http_bind_request(&((cah_req_wrap_t *)robj)->req, pb),
-          cah_registry_register(CAH_KIND_CMP, pb, hdl_a, out_err));
+          rc, cah_registry_register(CAH_KIND_CMP, pb, hdl_a, out_err));
       if (rc != C_ABSTRACT_HTTP_SUCCESS)
         return cah_keep_err(rc, cah_bridge_free(pb));
       return C_ABSTRACT_HTTP_SUCCESS;

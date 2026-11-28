@@ -68,16 +68,28 @@ def default_repo_root() -> pathlib.Path:
     return pathlib.Path(__file__).resolve().parent.parent
 
 
-def sanitized_env() -> dict[str, str]:
+def sanitized_env(is_windows: bool | None = None) -> dict[str, str]:
     """Return a copy of ``os.environ`` without git index overrides set by pre-commit.
+
+    Args:
+        is_windows: Optional platform override for testing Windows ``COB_CONFIG_DIR``
+            resolution on POSIX hosts.
 
     Returns:
         Clean environment dictionary safe for nested ``git`` and ``cmake`` calls.
 
     """
+    win = (os.name == "nt") if is_windows is None else is_windows
     env = dict(os.environ)
     for key in ("GIT_DIR", "GIT_INDEX_FILE", "GIT_WORK_TREE", "GIT_OBJECT_DIRECTORY"):
         env.pop(key, None)
+    if win and "COB_CONFIG_DIR" not in env:
+        cobc = shutil.which("cobc")
+        if cobc:
+            prefix = os.path.dirname(os.path.dirname(os.path.abspath(cobc)))
+            cfg = os.path.join(prefix, "share", "gnucobol", "config")
+            if os.path.isfile(os.path.join(cfg, "default.conf")):
+                env["COB_CONFIG_DIR"] = cfg
     return env
 
 

@@ -113,7 +113,7 @@ function(cah_add_cobol_test test_name cbl_file)
     set(_obj "${CMAKE_CURRENT_BINARY_DIR}/${test_name}${CMAKE_C_OUTPUT_EXTENSION}")
     add_custom_command(
         OUTPUT "${_obj}"
-        COMMAND "${COBC_EXECUTABLE}"
+        COMMAND ${CAH_COBC_CMD}
             -x -c -fstatic-call
             -Wall -Wextra -Werror
             ${_extra_cobc_flags}
@@ -135,7 +135,13 @@ function(cah_add_cobol_test test_name cbl_file)
         VERBATIM
     )
     add_executable(${test_name} "${_obj}")
-    set_target_properties(${test_name} PROPERTIES LINKER_LANGUAGE C)
+    set_target_properties(${test_name} PROPERTIES
+        LINKER_LANGUAGE C
+        ENABLE_EXPORTS ON
+    )
+    if(MINGW)
+        target_link_options(${test_name} PRIVATE "-Wl,--export-all-symbols")
+    endif()
     target_link_libraries(${test_name} PRIVATE
         cobol_abstract_http_static
         cah_test_abi_oracle
@@ -166,7 +172,7 @@ foreach(_tmod CAHDOCC CAHTYPC CAHLINT CAHINST CAHCOVR CAHCOVC)
         set(_tobj "${CMAKE_CURRENT_BINARY_DIR}/tool_sub_${_tmod}${CMAKE_C_OUTPUT_EXTENSION}")
         add_custom_command(
             OUTPUT "${_tobj}"
-            COMMAND "${COBC_EXECUTABLE}"
+            COMMAND ${CAH_COBC_CMD}
                 -c -fstatic-call --fixed
                 -Wall -Wextra -Werror -Wcolumn-overflow
                 -I "${CMAKE_SOURCE_DIR}/include"
@@ -196,7 +202,7 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/cobol/TTOOLS.cbl")
     set(_ttools_obj "${CMAKE_CURRENT_BINARY_DIR}/test_cobol_TTOOLS${CMAKE_C_OUTPUT_EXTENSION}")
     add_custom_command(
         OUTPUT "${_ttools_obj}"
-        COMMAND "${COBC_EXECUTABLE}"
+        COMMAND ${CAH_COBC_CMD}
             -x -c -fstatic-call --fixed
             -Wall -Wextra -Werror -Wcolumn-overflow
             -I "${CMAKE_SOURCE_DIR}/include"
@@ -208,7 +214,13 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/cobol/TTOOLS.cbl")
         VERBATIM
     )
     add_executable(test_cobol_TTOOLS "${_ttools_obj}" ${CAH_TOOL_TEST_OBJS})
-    set_target_properties(test_cobol_TTOOLS PROPERTIES LINKER_LANGUAGE C)
+    set_target_properties(test_cobol_TTOOLS PROPERTIES
+        LINKER_LANGUAGE C
+        ENABLE_EXPORTS ON
+    )
+    if(MINGW)
+        target_link_options(test_cobol_TTOOLS PRIVATE "-Wl,--export-all-symbols")
+    endif()
     target_link_libraries(test_cobol_TTOOLS PRIVATE
         cobol_abstract_http_static
         cah_test_abi_oracle

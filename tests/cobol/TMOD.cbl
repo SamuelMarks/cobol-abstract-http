@@ -135,8 +135,8 @@
                END-ADD
            END-IF
 
-           CALL "socket" USING BY VALUE 2 BY VALUE 2 BY VALUE 0
-               RETURNING WS-FD
+           CALL "cah_mock_open_udp_sock" USING BY REFERENCE WS-FD
+               RETURNING WS-RC
            END-CALL
            MOVE 1 TO WS-EV-MASK
            CALL "CAHLOAF" USING CAH-LOOP-HDL WS-FD WS-EV-MASK CAH-ERROR
@@ -146,7 +146,8 @@
            END-CALL
            CALL "CAHLORF" USING CAH-LOOP-HDL WS-FD CAH-ERROR
            END-CALL
-           CALL "close" USING BY VALUE WS-FD RETURNING WS-RC
+           CALL "cah_mock_close_sock" USING BY VALUE WS-FD
+               RETURNING WS-RC
            END-CALL
 
            MOVE 50 TO WS-TMR-MS

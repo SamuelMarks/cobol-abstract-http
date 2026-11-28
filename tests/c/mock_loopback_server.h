@@ -90,6 +90,21 @@ NO_DISCARD c_abstract_http_error_t cah_mock_pick_unused_port(int32_t *out_port);
 NO_DISCARD c_abstract_http_error_t cah_mock_signal_cond_async(
     const cah_handle_wire_t *mtx_hdl, const cah_handle_wire_t *cnd_hdl);
 
+/**
+ * @brief Opens a cross-platform UDP socket descriptor for event loop FD tests.
+ * @param[out] out_fd Receives OS socket descriptor (`PIC S9(9) COMP-5`).
+ * @return C_ABSTRACT_HTTP_SUCCESS or socket creation error.
+ */
+NO_DISCARD c_abstract_http_error_t cah_mock_open_udp_sock(int32_t *out_fd);
+
+/**
+ * @brief Closes a cross-platform socket descriptor opened by
+ *        `cah_mock_open_udp_sock`.
+ * @param[in] fd OS socket descriptor (`PIC S9(9) COMP-5`).
+ * @return C_ABSTRACT_HTTP_SUCCESS.
+ */
+NO_DISCARD c_abstract_http_error_t cah_mock_close_sock(int32_t fd);
+
 #ifdef __cplusplus
 }
 #endif /* __cplusplus */

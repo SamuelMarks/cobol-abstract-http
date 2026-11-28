@@ -50,7 +50,7 @@ function(cah_add_tool_executable exe_name cbl_basename)
             set(_extra_obj "${CMAKE_CURRENT_BINARY_DIR}/${_extra_we}${CMAKE_C_OUTPUT_EXTENSION}")
             add_custom_command(
                 OUTPUT "${_extra_obj}"
-                COMMAND "${COBC_EXECUTABLE}"
+                COMMAND ${CAH_COBC_CMD}
                     -c -fstatic-call
                     --fixed
                     -Wall -Wextra -Werror -Wcolumn-overflow
@@ -66,7 +66,7 @@ function(cah_add_tool_executable exe_name cbl_basename)
     endforeach()
     add_custom_command(
         OUTPUT "${_obj}"
-        COMMAND "${COBC_EXECUTABLE}"
+        COMMAND ${CAH_COBC_CMD}
             -x -c -fstatic-call
             --fixed
             -Wall -Wextra -Werror -Wcolumn-overflow

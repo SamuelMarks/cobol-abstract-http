@@ -176,9 +176,20 @@ jobs:
       - name: Build upstream cdd-c FFI generator CLI
         run: |
           set -euo pipefail
+          cat > "${RUNNER_TEMP}/cdd_top.cmake" <<'EOF'
+          function(_cdd_disable_werror)
+            foreach(_t c_cdd_internal_flags c_str_span_compiler_flags)
+              if(TARGET ${_t})
+                target_compile_options(${_t} INTERFACE -Wno-error)
+              endif()
+            endforeach()
+          endfunction()
+          cmake_language(DEFER CALL _cdd_disable_werror)
+          EOF
           cmake -S cdd-c -B cdd-c/build \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_C_FLAGS="-Wno-error" \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_PROJECT_INCLUDE="${RUNNER_TEMP}/cdd_top.cmake" \
+            -DCMAKE_C_FLAGS="-O0 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0" \
             -DBUILD_TESTING=OFF \
             -DC_CDD_BUILD_TESTS=OFF \
             -DCDD_DEPS=FETCHCONTENT
@@ -249,6 +260,7 @@ jobs:
           set -euo pipefail
           cppcheck --enable=warning,portability --std=c89 --error-exitcode=1 \
             --inline-suppr --suppress=missingIncludeSystem --suppress=unusedFunction \
+            -UC_ABSTRACT_HTTP_IMPLEMENTATION \
             -I include -I generated -I ../c-abstract-http/include \
             src/ffi tools/cah_tool_io.c
 
@@ -373,6 +385,8 @@ jobs:
         working-directory: cobol-abstract-http
         run: |
           set -euo pipefail
+          COB_CFG_WIN="$(cygpath -m "$(dirname "$(command -v cobc)")/../share/gnucobol/config")"
+          export COB_CONFIG_DIR="${COB_CFG_WIN}"
           python3 scripts/run-hooks.py sync-abi
 
           cmake -G Ninja -S . -B build \
@@ -504,9 +518,20 @@ jobs:
       - name: Build upstream cdd-c FFI generator for live regen-ffi-check
         run: |
           set -euo pipefail
+          cat > "${RUNNER_TEMP}/cdd_top.cmake" <<'EOF'
+          function(_cdd_disable_werror)
+            foreach(_t c_cdd_internal_flags c_str_span_compiler_flags)
+              if(TARGET ${_t})
+                target_compile_options(${_t} INTERFACE -Wno-error)
+              endif()
+            endforeach()
+          endfunction()
+          cmake_language(DEFER CALL _cdd_disable_werror)
+          EOF
           cmake -S cdd-c -B cdd-c/build \
-            -DCMAKE_BUILD_TYPE=Release \
-            -DCMAKE_C_FLAGS="-Wno-error" \
+            -DCMAKE_BUILD_TYPE=Debug \
+            -DCMAKE_PROJECT_INCLUDE="${RUNNER_TEMP}/cdd_top.cmake" \
+            -DCMAKE_C_FLAGS="-O0 -U_FORTIFY_SOURCE -D_FORTIFY_SOURCE=0" \
             -DBUILD_TESTING=OFF \
             -DC_CDD_BUILD_TESTS=OFF \
             -DCDD_DEPS=FETCHCONTENT

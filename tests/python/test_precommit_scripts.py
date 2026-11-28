@@ -512,6 +512,38 @@ class TestRunHooksScript(unittest.TestCase):
             self.assertNotIn("GIT_INDEX_FILE", env)
             self.assertEqual(env["KEEP_ME"], "1")
 
+        with tempfile.TemporaryDirectory() as tmp_win:
+            wroot = pathlib.Path(tmp_win).resolve()
+            fake_cobc = wroot / "bin" / "cobc.exe"
+            fake_cfg = wroot / "share" / "gnucobol" / "config"
+            fake_cobc.parent.mkdir(parents=True)
+            fake_cobc.write_text("", encoding="utf-8")
+            clean_nt_env = {
+                k: v for k, v in os.environ.items() if k != "COB_CONFIG_DIR"
+            }
+            with mock.patch.dict(os.environ, clean_nt_env, clear=True):
+                with mock.patch("shutil.which", return_value=None):
+                    self.assertNotIn(
+                        "COB_CONFIG_DIR", hooks_mod.sanitized_env(is_windows=True)
+                    )
+                with mock.patch("shutil.which", return_value=str(fake_cobc)):
+                    self.assertNotIn(
+                        "COB_CONFIG_DIR", hooks_mod.sanitized_env(is_windows=True)
+                    )
+                    fake_cfg.mkdir(parents=True)
+                    (fake_cfg / "default.conf").write_text("", encoding="utf-8")
+                    self.assertEqual(
+                        hooks_mod.sanitized_env(is_windows=True)["COB_CONFIG_DIR"],
+                        str(fake_cfg),
+                    )
+            with mock.patch.dict(
+                os.environ, {"COB_CONFIG_DIR": "C:/custom"}, clear=True
+            ):
+                self.assertEqual(
+                    hooks_mod.sanitized_env(is_windows=True)["COB_CONFIG_DIR"],
+                    "C:/custom",
+                )
+
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp).resolve()
             with mock.patch(

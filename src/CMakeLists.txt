@@ -99,7 +99,7 @@ foreach(_cbl_src IN LISTS CAH_COBOL_SDK_CANDIDATES)
 
         add_custom_command(
             OUTPUT "${_cbl_obj}"
-            COMMAND "${COBC_EXECUTABLE}"
+            COMMAND ${CAH_COBC_CMD}
                 -c ${_cobc_call_flag}
                 ${_cobc_pic_flags}
                 ${_cobc_fmt_flags}
