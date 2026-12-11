@@ -75,8 +75,8 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build gnucobol doxygen shellcheck libcurl4-openssl-dev
-          python3 -m pip install --upgrade pip pre-commit libclang coverage gcovr clang-format ruff yamllint shellcheck-py
+            build-essential cmake ninja-build gnucobol doxygen cppcheck shellcheck libcurl4-openssl-dev
+          python3 -m pip install --upgrade pip pre-commit libclang coverage gcovr clang-format ruff mypy yamllint shellcheck-py
 
       - name: Build upstream cdd-c FFI generator
         run: |
@@ -307,6 +307,7 @@ jobs:
           ARCH_NAME: ${{ matrix.arch }}
         run: |
           set -euo pipefail
+          export PATH="${PATH}:/c/Program Files/Git/cmd"
           COB_CFG_WIN="$(cygpath -m "$(dirname "$(command -v cobc)")/../share/gnucobol/config")"
           export COB_CONFIG_DIR="${COB_CFG_WIN}"
           python3 scripts/run-hooks.py sync-abi

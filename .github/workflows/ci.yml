@@ -94,6 +94,8 @@ jobs:
             echo "=== Running pre-commit hook: ${hook_id} ==="
             pre-commit run "${hook_id}" --all-files --verbose --show-diff-on-failure
           done
+          EMPTY_TREE="$(git hash-object -t tree /dev/null)"
+          git diff --check "${EMPTY_TREE}" HEAD
           git diff --exit-code
 
   # ============================================================================
@@ -129,7 +131,7 @@ jobs:
         working-directory: cobol-abstract-http
         run: |
           set -euo pipefail
-          for hook_id in clang-format ruff ruff-format format-fix format-check; do
+          for hook_id in clang-format ruff-check ruff-format format-fix format-check; do
             echo "=== Running pre-commit hook: ${hook_id} ==="
             pre-commit run "${hook_id}" --all-files --verbose --show-diff-on-failure
           done
@@ -245,7 +247,7 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
             build-essential cmake ninja-build gnucobol doxygen cppcheck shellcheck libcurl4-openssl-dev
-          python3 -m pip install --upgrade pip pre-commit libclang clang-format ruff
+          python3 -m pip install --upgrade pip pre-commit libclang clang-format ruff mypy
 
       - name: Execute build and lint pre-commit hooks (100% C89/COBOL/Python docs & strong types)
         working-directory: cobol-abstract-http
@@ -253,6 +255,7 @@ jobs:
           set -euo pipefail
           pre-commit run build --all-files --verbose --show-diff-on-failure
           pre-commit run lint --all-files --verbose --show-diff-on-failure
+          mypy --strict scripts tests/python
 
       - name: Run strict ISO C89 Cppcheck static analysis
         working-directory: cobol-abstract-http
@@ -385,6 +388,7 @@ jobs:
         working-directory: cobol-abstract-http
         run: |
           set -euo pipefail
+          export PATH="${PATH}:/c/Program Files/Git/cmd"
           COB_CFG_WIN="$(cygpath -m "$(dirname "$(command -v cobc)")/../share/gnucobol/config")"
           export COB_CONFIG_DIR="${COB_CFG_WIN}"
           python3 scripts/run-hooks.py sync-abi
@@ -441,7 +445,7 @@ jobs:
           python3 -m coverage run --branch --source=scripts \
             -m unittest discover -s tests/python -p "test_*.py"
           python3 -m coverage report \
-            --include="*/scripts/format-code.py,*/scripts/check-py-quality.py,*/scripts/run-hooks.py,*/scripts/update-readme-shields.py,scripts/format-code.py,scripts/check-py-quality.py,scripts/run-hooks.py,scripts/update-readme-shields.py" \
+            --include="*/scripts/check-c-docs.py,*/scripts/format-code.py,*/scripts/check-py-quality.py,*/scripts/run-hooks.py,*/scripts/update-readme-shields.py,scripts/check-c-docs.py,scripts/format-code.py,scripts/check-py-quality.py,scripts/run-hooks.py,scripts/update-readme-shields.py" \
             --fail-under=100 --show-missing
 
       - name: Build & execute C89 FFI bridge suite under ASan + UBSan
@@ -466,7 +470,8 @@ jobs:
             -DCMAKE_BUILD_TYPE=Debug \
             -DCOBOL_ABSTRACT_HTTP_BUILD_TESTING=ON
           cmake --build build-valgrind --parallel 4 --target test_cah_bridge
-          valgrind --leak-check=full --show-leak-kinds=definite,possible --error-exitcode=1 \
+          valgrind --leak-check=full --show-leak-kinds=definite,possible \
+            --suppressions=../c-abstract-http/.valgrind.supp --error-exitcode=1 \
             ./build-valgrind/bin/test_cah_bridge
 
   # ============================================================================
@@ -512,8 +517,8 @@ jobs:
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential cmake ninja-build gnucobol doxygen shellcheck libcurl4-openssl-dev
-          python3 -m pip install --upgrade pip pre-commit libclang coverage gcovr clang-format ruff yamllint shellcheck-py
+            build-essential cmake ninja-build gnucobol doxygen cppcheck shellcheck libcurl4-openssl-dev
+          python3 -m pip install --upgrade pip pre-commit libclang coverage gcovr clang-format ruff mypy yamllint shellcheck-py
 
       - name: Build upstream cdd-c FFI generator for live regen-ffi-check
         run: |

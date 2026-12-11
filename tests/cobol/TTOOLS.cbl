@@ -32,18 +32,21 @@
            01  WS-FAILS                  PIC 9(9) COMP-5 VALUE 0.
       *> @record WS-EMPTY Null-terminated empty C string.
        01  WS-EMPTY                      PIC X(2) VALUE LOW-VALUES.
+      *> @record WS-DEF-DIR1 Temp coverage dir for CBL_CREATE_DIR.
+       01  WS-DEF-DIR1                   PIC X(16)
+           VALUE "build-cov" & X"00".
       *> @record WS-BAD-MAN Null-terminated missing manifest path.
        01  WS-BAD-MAN                    PIC X(48)
-           VALUE "/tmp/cah_missing_manifest_999.lst" & X"00".
+           VALUE "build-cov/cah_missing_manifest_999.lst" & X"00".
       *> @record WS-TINY-MAN Null-terminated tiny manifest path.
        01  WS-TINY-MAN                   PIC X(48)
-           VALUE "/tmp/cah_ttools_tiny.lst" & X"00".
+           VALUE "build-cov/cah_ttools_tiny.lst" & X"00".
       *> @record WS-TINY-PRB Null-terminated temp probes TSV path.
        01  WS-TINY-PRB                   PIC X(48)
-           VALUE "/tmp/cah_ttools_probes.tsv" & X"00".
+           VALUE "build-cov/cah_ttools_probes.tsv" & X"00".
       *> @record WS-TINY-DAT Null-terminated temp hits data path.
        01  WS-TINY-DAT                   PIC X(48)
-           VALUE "/tmp/cah_ttools_hits.bin" & X"00".
+           VALUE "build-cov/cah_ttools_hits.bin" & X"00".
       *> @record WS-VPATH Virtual path buffer for in-memory checks.
        01  WS-VPATH                      PIC X(256) VALUE SPACES.
       *> @record WS-SRC Source text buffer (65536 bytes).
@@ -205,6 +208,8 @@
 
       *> @paragraph TEST-COV-TOOL-CYCLE Test CAHINST, CAHCOVR, CAHCOVC.
        TEST-COV-TOOL-CYCLE.
+           CALL "CBL_CREATE_DIR" USING WS-DEF-DIR1 RETURNING WS-RC
+           END-CALL
            CALL "remove" USING BY REFERENCE WS-TINY-DAT RETURNING WS-RC
            END-CALL
            CALL "cah_test_write_tiny_manifest" USING
@@ -255,5 +260,11 @@
            IF RETURN-CODE NOT = 0
                ADD 1 TO WS-FAILS
                END-ADD
-           END-IF.
+           END-IF
+           CALL "remove" USING BY REFERENCE WS-TINY-MAN RETURNING WS-RC
+           END-CALL
+           CALL "remove" USING BY REFERENCE WS-TINY-PRB RETURNING WS-RC
+           END-CALL
+           CALL "remove" USING BY REFERENCE WS-TINY-DAT RETURNING WS-RC
+           END-CALL.
        END PROGRAM TTOOLS.

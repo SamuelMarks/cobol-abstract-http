@@ -54,12 +54,22 @@ echo "[LINT 4/7] Building CMake targets with strict C89 & 10-dialect flags..."
 cmake -S . -B build -DCOBOL_ABSTRACT_HTTP_BUILD_TESTING=ON -DCOBOL_ABSTRACT_HTTP_STRICT_LINT=ON
 cmake --build build -j4
 
-echo "[LINT 5/7] Verifying C89 enum returns & 100.00% C89 Doxygen coverage..."
-CDD_C_DIR="${CDD_C_SOURCE_DIR:-../cdd-c}"
+echo "[LINT 5/7] Verifying C89 enum returns, Python docs/types & 100.00% C89 Doxygen coverage..."
+if [ -n "${CDD_C_SOURCE_DIR:-}" ]; then
+  CDD_C_DIR="$CDD_C_SOURCE_DIR"
+elif [ -d "../cdd-c/scripts" ]; then
+  CDD_C_DIR="../cdd-c"
+else
+  CDD_C_DIR="../cdd-c"
+fi
 if [ -f "$CDD_C_DIR/scripts/check_enum_returns_clang.py" ]; then
   python3 "$CDD_C_DIR/scripts/check_enum_returns_clang.py" -p build src/ffi include tools
 fi
 python3 scripts/check-c-docs.py
+python3 scripts/check-py-quality.py
+if command -v mypy >/dev/null 2>&1; then
+  mypy --strict scripts tests/python
+fi
 
 echo "[LINT 6/7] Building & running COBOL doc, strong-type, and zero-panic verifiers..."
 make build-tools

@@ -2128,6 +2128,20 @@ cah_oauth_arg(const cah_buf_desc_wire_t *descs, char **bufs, size_t idx,
   return C_ABSTRACT_HTTP_SUCCESS;
 }
 
+/**
+ * @brief Releases prior owned allocations inside an initialized request wrapper
+ *        before re-initializing it via an OAuth 2.0 helper.
+ * @param[in,out] rw Request wrapper to reset.
+ * @return C_ABSTRACT_HTTP_SUCCESS or error code.
+ */
+static NO_DISCARD c_abstract_http_error_t
+cah_req_reset_for_reinit(cah_req_wrap_t *rw) {
+  c_abstract_http_error_t rc = cah_free_owned_part_data(&rw->req.parts);
+  rc = cah_keep_err(rc, http_request_free(&rw->req));
+  rc = cah_keep_err(rc, http_request_init(&rw->req));
+  return rc;
+}
+
 NO_DISCARD c_abstract_http_error_t cah_ffi_auth_oauth2_op(
     int32_t op, const cah_handle_wire_t *req_hdl, uint16_t port,
     cah_buf_desc_wire_t *descs, char **bufs, cah_error_wire_t *out_err) {
@@ -2193,10 +2207,10 @@ NO_DISCARD c_abstract_http_error_t cah_ffi_auth_oauth2_op(
     if (rc == C_ABSTRACT_HTTP_SUCCESS)
       rc = cah_oauth_arg(descs, bufs, 5, 0, &s[5], out_err);
     if (rc == C_ABSTRACT_HTTP_SUCCESS) {
-      rc = cah_wire_from_c_err(out_err,
-                               http_request_init_oauth2_password_grant(
-                                   req, s[0], s[1], s[2], s[3], s[4], s[5]),
-                               "cah_ffi_auth_oauth2_op");
+      rc = cah_req_reset_for_reinit((cah_req_wrap_t *)req_obj);
+      rc = cah_keep_err(rc, http_request_init_oauth2_password_grant(
+                                req, s[0], s[1], s[2], s[3], s[4], s[5]));
+      rc = cah_wire_from_c_err(out_err, rc, "cah_ffi_auth_oauth2_op");
     }
     break;
   case 11: /* refresh_token_grant */
@@ -2210,10 +2224,10 @@ NO_DISCARD c_abstract_http_error_t cah_ffi_auth_oauth2_op(
     if (rc == C_ABSTRACT_HTTP_SUCCESS)
       rc = cah_oauth_arg(descs, bufs, 4, 0, &s[4], out_err);
     if (rc == C_ABSTRACT_HTTP_SUCCESS) {
-      rc = cah_wire_from_c_err(out_err,
-                               http_request_init_oauth2_refresh_token_grant(
-                                   req, s[0], s[1], s[2], s[3], s[4]),
-                               "cah_ffi_auth_oauth2_op");
+      rc = cah_req_reset_for_reinit((cah_req_wrap_t *)req_obj);
+      rc = cah_keep_err(rc, http_request_init_oauth2_refresh_token_grant(
+                                req, s[0], s[1], s[2], s[3], s[4]));
+      rc = cah_wire_from_c_err(out_err, rc, "cah_ffi_auth_oauth2_op");
     }
     break;
   case 12: /* authorization_code_grant */
@@ -2229,11 +2243,10 @@ NO_DISCARD c_abstract_http_error_t cah_ffi_auth_oauth2_op(
     if (rc == C_ABSTRACT_HTTP_SUCCESS)
       rc = cah_oauth_arg(descs, bufs, 5, 0, &s[5], out_err);
     if (rc == C_ABSTRACT_HTTP_SUCCESS) {
-      rc =
-          cah_wire_from_c_err(out_err,
-                              http_request_init_oauth2_authorization_code_grant(
-                                  req, s[0], s[1], s[2], s[3], s[4], s[5]),
-                              "cah_ffi_auth_oauth2_op");
+      rc = cah_req_reset_for_reinit((cah_req_wrap_t *)req_obj);
+      rc = cah_keep_err(rc, http_request_init_oauth2_authorization_code_grant(
+                                req, s[0], s[1], s[2], s[3], s[4], s[5]));
+      rc = cah_wire_from_c_err(out_err, rc, "cah_ffi_auth_oauth2_op");
     }
     break;
   case 13: /* client_credentials_grant */
@@ -2245,11 +2258,10 @@ NO_DISCARD c_abstract_http_error_t cah_ffi_auth_oauth2_op(
     if (rc == C_ABSTRACT_HTTP_SUCCESS)
       rc = cah_oauth_arg(descs, bufs, 3, 0, &s[3], out_err);
     if (rc == C_ABSTRACT_HTTP_SUCCESS) {
-      rc =
-          cah_wire_from_c_err(out_err,
-                              http_request_init_oauth2_client_credentials_grant(
-                                  req, s[0], s[1], s[2], s[3]),
-                              "cah_ffi_auth_oauth2_op");
+      rc = cah_req_reset_for_reinit((cah_req_wrap_t *)req_obj);
+      rc = cah_keep_err(rc, http_request_init_oauth2_client_credentials_grant(
+                                req, s[0], s[1], s[2], s[3]));
+      rc = cah_wire_from_c_err(out_err, rc, "cah_ffi_auth_oauth2_op");
     }
     break;
   case 14: /* jwt_bearer_grant */
@@ -2259,10 +2271,10 @@ NO_DISCARD c_abstract_http_error_t cah_ffi_auth_oauth2_op(
     if (rc == C_ABSTRACT_HTTP_SUCCESS)
       rc = cah_oauth_arg(descs, bufs, 2, 0, &s[2], out_err);
     if (rc == C_ABSTRACT_HTTP_SUCCESS) {
-      rc = cah_wire_from_c_err(
-          out_err,
-          http_request_init_oauth2_jwt_bearer_grant(req, s[0], s[1], s[2]),
-          "cah_ffi_auth_oauth2_op");
+      rc = cah_req_reset_for_reinit((cah_req_wrap_t *)req_obj);
+      rc = cah_keep_err(
+          rc, http_request_init_oauth2_jwt_bearer_grant(req, s[0], s[1], s[2]));
+      rc = cah_wire_from_c_err(out_err, rc, "cah_ffi_auth_oauth2_op");
     }
     break;
   case 15: /* device_authorization */
@@ -2272,11 +2284,11 @@ NO_DISCARD c_abstract_http_error_t cah_ffi_auth_oauth2_op(
     if (rc == C_ABSTRACT_HTTP_SUCCESS)
       rc = cah_oauth_arg(descs, bufs, 2, 0, &s[2], out_err);
     if (rc == C_ABSTRACT_HTTP_SUCCESS) {
-      rc = cah_wire_from_c_err(
-          out_err,
-          http_request_init_oauth2_device_authorization_request(req, s[0], s[1],
-                                                                s[2]),
-          "cah_ffi_auth_oauth2_op");
+      rc = cah_req_reset_for_reinit((cah_req_wrap_t *)req_obj);
+      rc = cah_keep_err(rc,
+                        http_request_init_oauth2_device_authorization_request(
+                            req, s[0], s[1], s[2]));
+      rc = cah_wire_from_c_err(out_err, rc, "cah_ffi_auth_oauth2_op");
     }
     break;
   case 16: /* device_access_token */
@@ -2286,11 +2298,11 @@ NO_DISCARD c_abstract_http_error_t cah_ffi_auth_oauth2_op(
     if (rc == C_ABSTRACT_HTTP_SUCCESS)
       rc = cah_oauth_arg(descs, bufs, 2, 1, &s[2], out_err);
     if (rc == C_ABSTRACT_HTTP_SUCCESS) {
-      rc = cah_wire_from_c_err(
-          out_err,
-          http_request_init_oauth2_device_access_token_request(req, s[0], s[1],
-                                                               s[2]),
-          "cah_ffi_auth_oauth2_op");
+      rc = cah_req_reset_for_reinit((cah_req_wrap_t *)req_obj);
+      rc =
+          cah_keep_err(rc, http_request_init_oauth2_device_access_token_request(
+                               req, s[0], s[1], s[2]));
+      rc = cah_wire_from_c_err(out_err, rc, "cah_ffi_auth_oauth2_op");
     }
     break;
   case 17: /* token_revocation */
@@ -2304,10 +2316,10 @@ NO_DISCARD c_abstract_http_error_t cah_ffi_auth_oauth2_op(
     if (rc == C_ABSTRACT_HTTP_SUCCESS)
       rc = cah_oauth_arg(descs, bufs, 4, 0, &s[4], out_err);
     if (rc == C_ABSTRACT_HTTP_SUCCESS) {
-      rc = cah_wire_from_c_err(out_err,
-                               http_request_init_oauth2_token_revocation(
-                                   req, s[0], s[1], s[2], s[3], s[4]),
-                               "cah_ffi_auth_oauth2_op");
+      rc = cah_req_reset_for_reinit((cah_req_wrap_t *)req_obj);
+      rc = cah_keep_err(rc, http_request_init_oauth2_token_revocation(
+                                req, s[0], s[1], s[2], s[3], s[4]));
+      rc = cah_wire_from_c_err(out_err, rc, "cah_ffi_auth_oauth2_op");
     }
     break;
   case 18: /* token_introspection */
@@ -2321,10 +2333,10 @@ NO_DISCARD c_abstract_http_error_t cah_ffi_auth_oauth2_op(
     if (rc == C_ABSTRACT_HTTP_SUCCESS)
       rc = cah_oauth_arg(descs, bufs, 4, 0, &s[4], out_err);
     if (rc == C_ABSTRACT_HTTP_SUCCESS) {
-      rc = cah_wire_from_c_err(out_err,
-                               http_request_init_oauth2_token_introspection(
-                                   req, s[0], s[1], s[2], s[3], s[4]),
-                               "cah_ffi_auth_oauth2_op");
+      rc = cah_req_reset_for_reinit((cah_req_wrap_t *)req_obj);
+      rc = cah_keep_err(rc, http_request_init_oauth2_token_introspection(
+                                req, s[0], s[1], s[2], s[3], s[4]));
+      rc = cah_wire_from_c_err(out_err, rc, "cah_ffi_auth_oauth2_op");
     }
     break;
   case 19: { /* build_authorization_url -> slot 7 */

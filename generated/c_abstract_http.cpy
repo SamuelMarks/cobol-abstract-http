@@ -159,6 +159,8 @@
       *> @field CDD-VALUE C ABI item.
           05 CDD-VALUE USAGE POINTER.
 
+      *> | < Content-Type of the part (e.g. "application/json"),
+      *> | optional
       *> @record HTTP-HEADERS C ABI struct.
        01 HTTP-HEADERS.
       *> @field HEADERS C ABI item.
@@ -191,6 +193,7 @@
       *> @field DATA-LEN C ABI item.
           05 DATA-LEN USAGE BINARY-DOUBLE UNSIGNED.
 
+      *> | < Length of raw body
       *> @record HTTP-PARTS C ABI struct.
        01 HTTP-PARTS.
       *> @field PARTS C ABI item.
@@ -269,6 +272,7 @@
       *> @field SSE-CTX C ABI item.
           05 SSE-CTX USAGE POINTER.
 
+      *> | < Error code if request failed
       *> @record HTTP-RESPONSE C ABI struct.
        01 HTTP-RESPONSE.
       *> @field STATUS-CODE C ABI item.
@@ -311,6 +315,7 @@
       *> @field HTTP-ONLY C ABI item.
           05 HTTP-ONLY USAGE BINARY-LONG SIGNED.
 
+      *> | < Backoff strategy
       *> @record HTTP-COOKIE-JAR C ABI struct.
        01 HTTP-COOKIE-JAR.
       *> @field COOKIES C ABI item.
@@ -438,6 +443,7 @@
       *> @field IS-HTTP-TLS-VERSION-ANY C ABI item.
           88 IS-HTTP-TLS-VERSION-ANY VALUE 15.
 
+      *> | < Base URL for API calls
       *> @record HTTP-CONFIG C ABI struct.
        01 HTTP-CONFIG.
       *> @field TIMEOUT-MS C ABI item.
@@ -1096,4 +1102,3 @@
 
       *> @record C-ABSTRACT-HTTP-SSE-ON-CLOSE C ABI item.
        01 C-ABSTRACT-HTTP-SSE-ON-CLOSE USAGE PROGRAM-POINTER.
-

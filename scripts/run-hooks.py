@@ -215,17 +215,21 @@ def stage_cobc_syntax(root: pathlib.Path) -> HookStageError:
     return HookStageError.OK
 
 
-def stage_regen_ffi_check(root: pathlib.Path) -> HookStageError:
+def stage_regen_ffi_check(
+    root: pathlib.Path, is_windows: bool | None = None
+) -> HookStageError:
     """Verify deterministic ``cdd-c`` FFI generation when upstream binary exists.
 
     Args:
         root: Repository root directory.
+        is_windows: Optional override for Windows LLP64 host detection.
 
     Returns:
         ``HookStageError.OK`` when deterministic or skipped cleanly, else ``FFI_DRIFT``.
 
     """
-    suffix = ".exe" if os.name == "nt" else ""
+    win = (os.name == "nt") if is_windows is None else is_windows
+    suffix = ".exe" if win else ""
     cdd_bin = pathlib.Path(
         os.environ.get(
             "CDD_C_BIN", str(root.parent / "cdd-c" / "bin" / f"cdd-c{suffix}")
@@ -241,7 +245,7 @@ def stage_regen_ffi_check(root: pathlib.Path) -> HookStageError:
         / "c_abstract_http"
     )
     bash_bin = shutil.which("bash")
-    if os.name == "nt" or not cdd_bin.is_file() or not cah_inc.is_dir() or not bash_bin:
+    if win or not cdd_bin.is_file() or not cah_inc.is_dir() or not bash_bin:
         print(
             "[REGEN-FFI] Upstream cdd-c binary not staged or LLP64 host; skipping regen diff."
         )
@@ -380,10 +384,12 @@ def stage_test(root: pathlib.Path, build_dir: pathlib.Path) -> HookStageError:
             env["COVERAGE_FILE"] = str(pathlib.Path(tmp_cov) / ".coverage")
             env["CAH_SKIP_NESTED_PYCOV"] = "1"
             cov_targets = (
+                "*/scripts/check-c-docs.py,"
                 "*/scripts/format-code.py,"
                 "*/scripts/check-py-quality.py,"
                 "*/scripts/run-hooks.py,"
                 "*/scripts/update-readme-shields.py,"
+                "scripts/check-c-docs.py,"
                 "scripts/format-code.py,"
                 "scripts/check-py-quality.py,"
                 "scripts/run-hooks.py,"

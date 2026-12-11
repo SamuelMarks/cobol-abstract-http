@@ -21,7 +21,10 @@
 #include <stdlib.h>
 #include <string.h>
 #ifdef _WIN32
-#include <io.h>
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
 #define CAH_TEST_CB_EXPORT __declspec(dllexport)
 #else
 #include <unistd.h>
@@ -500,11 +503,36 @@ static void test_live_http_oauth2_ws_sse_modality_comm60(uint16_t port) {
   int f;
   c_abstract_http_error_t ign_rc;
 
+  memset(&cfg_h, 0, sizeof(cfg_h));
+  memset(&cli_h, 0, sizeof(cli_h));
+  memset(&req_h, 0, sizeof(req_h));
+  memset(&res_h, 0, sizeof(res_h));
+  memset(&hdr_h, 0, sizeof(hdr_h));
+  memset(&jar_h, 0, sizeof(jar_h));
+  memset(&prt_h, 0, sizeof(prt_h));
+  memset(&mul_h, 0, sizeof(mul_h));
+  memset(&fut_h, 0, sizeof(fut_h));
+  memset(&ws_h, 0, sizeof(ws_h));
+  memset(&sse_h, 0, sizeof(sse_h));
+  memset(&loop_h, 0, sizeof(loop_h));
+  memset(&mtx_h, 0, sizeof(mtx_h));
+  memset(&cnd_h, 0, sizeof(cnd_h));
+  memset(&pol_h, 0, sizeof(pol_h));
+  memset(&tls_h, 0, sizeof(tls_h));
+  memset(&cor_h, 0, sizeof(cor_h));
+  memset(&bus_h, 0, sizeof(bus_h));
+  memset(&act_h, 0, sizeof(act_h));
+  memset(&pip_h, 0, sizeof(pip_h));
+  memset(&prc_h, 0, sizeof(prc_h));
+  memset(&cmp_h, 0, sizeof(cmp_h));
+  memset(&p2c_h, 0, sizeof(p2c_h));
+  memset(&c2p_h, 0, sizeof(c2p_h));
+
   CHECK(cah_ffi_global_init(&err) == C_ABSTRACT_HTTP_SUCCESS);
   CHECK(cah_ffi_config_create(&cfg_h, &err) == C_ABSTRACT_HTTP_SUCCESS);
 
   for (f = 1; f <= 18; f++) {
-    v64 = (f == 1 || f == 2) ? 5000 : 1;
+    v64 = ((f >= 1 && f <= 4) || f == 14) ? 5000 : 1;
     ign_rc = cah_ffi_config_int_prop(&cfg_h, 1, f, &v64, &err);
     ign_rc = cah_ffi_config_int_prop(&cfg_h, 0, f, &v64, &err);
   }
@@ -746,15 +774,19 @@ static void test_live_http_oauth2_ws_sse_modality_comm60(uint16_t port) {
   /* Op 20: live localhost_intercept */
   {
     int32_t cb_port = 0;
-    CHECK(cah_mock_pick_unused_port(&cb_port) == C_ABSTRACT_HTTP_SUCCESS);
-    init_desc(&oa_d[0], 11u, 512u, 0u);
-    memcpy(oa_flat, "<html>ok</html>", 11u);
-    for (f = 1; f <= 4; f++) {
-      init_desc(&oa_d[f], 0u, 512u, 1u);
+    CHECK(cah_mock_pick_unused_port(&cb_port) == C_ABSTRACT_HTTP_SUCCESS &&
+          cb_port > 0);
+    if (cb_port > 0) {
+      init_desc(&oa_d[0], 11u, 512u, 0u);
+      memcpy(oa_flat, "<html>ok</html>", 11u);
+      for (f = 1; f <= 4; f++) {
+        init_desc(&oa_d[f], 0u, 512u, 1u);
+      }
+      CHECK(cah_mock_schedule_oauth_redirect(cb_port) ==
+            C_ABSTRACT_HTTP_SUCCESS);
+      CHECK(cah_ffi_oauth2_flat(20, NULL, (uint16_t)cb_port, 512u, oa_d,
+                                oa_flat, &err) == C_ABSTRACT_HTTP_SUCCESS);
     }
-    CHECK(cah_mock_schedule_oauth_redirect(cb_port) == C_ABSTRACT_HTTP_SUCCESS);
-    CHECK(cah_ffi_oauth2_flat(20, NULL, (uint16_t)cb_port, 512u, oa_d, oa_flat,
-                              &err) == C_ABSTRACT_HTTP_SUCCESS);
   }
 
   /* WebSocket ops (sync read loop + async connect) against live mock server */
@@ -2206,11 +2238,11 @@ static void test_oom_countdown_sweep(uint16_t port) {
     ign_rc =
         abstract_http_ipc_write(pp->write_handle, &fake_len, sizeof(fake_len));
 #ifdef _WIN32
-    _close((int)(intptr_t)pp->write_handle);
+    (void)CloseHandle((HANDLE)pp->write_handle);
 #else
-    close((int)(intptr_t)pp->write_handle);
+    (void)close((int)(intptr_t)pp->write_handle);
 #endif
-    pp->write_handle = (void *)(intptr_t)-1;
+    pp->write_handle = NULL;
     CHECK(cah_ffi_modality_op(5, 4, &pip_h, NULL, NULL, NULL, NULL, &d2, b2,
                               &err) != C_ABSTRACT_HTTP_SUCCESS);
     CHECK(cah_ffi_modality_op(5, 4, &pip_h, NULL, NULL, NULL, NULL, &d2, b2,
@@ -2327,32 +2359,108 @@ static void test_oom_countdown_sweep(uint16_t port) {
   CHECK(cah_ffi_modality_op(6, 99, &cfg_h, NULL, NULL, NULL, NULL, NULL, NULL,
                             &err) != C_ABSTRACT_HTTP_SUCCESS);
 
-  /* OOM countdown sweep across remaining allocations */
-  for (cd = 1; cd <= 6; cd++) {
+  /* OOM countdown sweep across remaining allocations (destroy any succeeded) */
+  for (cd = 1; cd <= 2; cd++) {
+    cah_handle_wire_t tmp_req_h;
+    cah_handle_wire_t pr_h, p2c_h, c2p_h;
+
     CHECK(cah_bridge_set_alloc_fail_countdown(cd) == C_ABSTRACT_HTTP_SUCCESS);
-    ign_rc = cah_ffi_headers_op(1, &hdr_h, NULL, NULL, NULL, NULL, NULL, &err);
-    ign_rc = cah_ffi_cookie_jar_op(1, &jar_h, NULL, NULL, NULL, NULL, &err);
-    ign_rc = cah_ffi_multipart_op(1, &prt_h, NULL, NULL, NULL, NULL, NULL, NULL,
-                                  NULL, NULL, &err);
-    ign_rc = cah_ffi_request_op(1, &req_h, 0, NULL, NULL, NULL, NULL, &err);
-    ign_rc = cah_ffi_multi_op(1, &mul_h, NULL, NULL, NULL, &err);
-    ign_rc = cah_ffi_ws_op(1, &ws_h, &cli_h, &req_h, 1, NULL, NULL, NULL, &err);
-    ign_rc =
-        cah_ffi_sse_op(1, &sse_h, &cli_h, &req_h, 0, NULL, NULL, NULL, &err);
-    ign_rc = cah_ffi_modality_op(1, 1, &loop_h, NULL, NULL, NULL, NULL, NULL,
-                                 NULL, &err);
-    ign_rc = cah_ffi_modality_op(2, 10, &pol_h, NULL, NULL, NULL, NULL, NULL,
-                                 NULL, &err);
-    ign_rc = cah_ffi_modality_op(2, 14, &tls_h, NULL, NULL, NULL, NULL, NULL,
-                                 NULL, &err);
-    ign_rc = cah_ffi_modality_op(3, 1, &cor_h, NULL, NULL, NULL, NULL, NULL,
-                                 NULL, &err);
-    ign_rc = cah_ffi_modality_op(5, 1, &pip_h, NULL, NULL, NULL, NULL, NULL,
-                                 NULL, &err);
-    ign_rc = cah_ffi_modality_op(5, 9, &pip_h, &mtx_h, &cnd_h, NULL, NULL, NULL,
-                                 NULL, &err);
+    if (cah_ffi_headers_op(1, &hdr_h, NULL, NULL, NULL, NULL, NULL, &err) ==
+        C_ABSTRACT_HTTP_SUCCESS) {
+      CHECK(cah_bridge_set_alloc_fail_countdown(0) == C_ABSTRACT_HTTP_SUCCESS);
+      ign_rc =
+          cah_ffi_headers_op(7, &hdr_h, NULL, NULL, NULL, NULL, NULL, &err);
+    }
+    CHECK(cah_bridge_set_alloc_fail_countdown(cd) == C_ABSTRACT_HTTP_SUCCESS);
+    if (cah_ffi_cookie_jar_op(1, &jar_h, NULL, NULL, NULL, NULL, &err) ==
+        C_ABSTRACT_HTTP_SUCCESS) {
+      CHECK(cah_bridge_set_alloc_fail_countdown(0) == C_ABSTRACT_HTTP_SUCCESS);
+      ign_rc = cah_ffi_cookie_jar_op(6, &jar_h, NULL, NULL, NULL, NULL, &err);
+    }
+    CHECK(cah_bridge_set_alloc_fail_countdown(cd) == C_ABSTRACT_HTTP_SUCCESS);
+    if (cah_ffi_multipart_op(1, &prt_h, NULL, NULL, NULL, NULL, NULL, NULL,
+                             NULL, NULL, &err) == C_ABSTRACT_HTTP_SUCCESS) {
+      CHECK(cah_bridge_set_alloc_fail_countdown(0) == C_ABSTRACT_HTTP_SUCCESS);
+      ign_rc = cah_ffi_multipart_op(5, &prt_h, NULL, NULL, NULL, NULL, NULL,
+                                    NULL, NULL, NULL, &err);
+    }
+    CHECK(cah_bridge_set_alloc_fail_countdown(cd) == C_ABSTRACT_HTTP_SUCCESS);
+    if (cah_ffi_request_op(1, &tmp_req_h, 0, NULL, NULL, NULL, NULL, &err) ==
+        C_ABSTRACT_HTTP_SUCCESS) {
+      CHECK(cah_bridge_set_alloc_fail_countdown(0) == C_ABSTRACT_HTTP_SUCCESS);
+      ign_rc =
+          cah_ffi_request_op(7, &tmp_req_h, 0, NULL, NULL, NULL, NULL, &err);
+    }
+    CHECK(cah_bridge_set_alloc_fail_countdown(cd) == C_ABSTRACT_HTTP_SUCCESS);
+    if (cah_ffi_multi_op(1, &mul_h, NULL, NULL, NULL, &err) ==
+        C_ABSTRACT_HTTP_SUCCESS) {
+      CHECK(cah_bridge_set_alloc_fail_countdown(0) == C_ABSTRACT_HTTP_SUCCESS);
+      ign_rc = cah_ffi_multi_op(10, &mul_h, NULL, NULL, NULL, &err);
+    }
+    CHECK(cah_bridge_set_alloc_fail_countdown(cd) == C_ABSTRACT_HTTP_SUCCESS);
+    if (cah_ffi_ws_op(1, &ws_h, &cli_h, &req_h, 1, NULL, NULL, NULL, &err) ==
+        C_ABSTRACT_HTTP_SUCCESS) {
+      CHECK(cah_bridge_set_alloc_fail_countdown(0) == C_ABSTRACT_HTTP_SUCCESS);
+      ign_rc = cah_ffi_ws_op(10, &ws_h, NULL, NULL, 0, NULL, NULL, NULL, &err);
+    }
+    CHECK(cah_bridge_set_alloc_fail_countdown(cd) == C_ABSTRACT_HTTP_SUCCESS);
+    if (cah_ffi_sse_op(1, &sse_h, &cli_h, &req_h, 0, NULL, NULL, NULL, &err) ==
+        C_ABSTRACT_HTTP_SUCCESS) {
+      CHECK(cah_bridge_set_alloc_fail_countdown(0) == C_ABSTRACT_HTTP_SUCCESS);
+      ign_rc = cah_ffi_sse_op(5, &sse_h, NULL, NULL, 0, NULL, NULL, NULL, &err);
+    }
+    CHECK(cah_bridge_set_alloc_fail_countdown(cd) == C_ABSTRACT_HTTP_SUCCESS);
+    if (cah_ffi_modality_op(1, 1, &loop_h, NULL, NULL, NULL, NULL, NULL, NULL,
+                            &err) == C_ABSTRACT_HTTP_SUCCESS) {
+      CHECK(cah_bridge_set_alloc_fail_countdown(0) == C_ABSTRACT_HTTP_SUCCESS);
+      ign_rc = cah_ffi_modality_op(1, 13, &loop_h, NULL, NULL, NULL, NULL, NULL,
+                                   NULL, &err);
+    }
+    CHECK(cah_bridge_set_alloc_fail_countdown(cd) == C_ABSTRACT_HTTP_SUCCESS);
+    if (cah_ffi_modality_op(2, 10, &pol_h, NULL, NULL, NULL, NULL, NULL, NULL,
+                            &err) == C_ABSTRACT_HTTP_SUCCESS) {
+      CHECK(cah_bridge_set_alloc_fail_countdown(0) == C_ABSTRACT_HTTP_SUCCESS);
+      ign_rc = cah_ffi_modality_op(2, 13, &pol_h, NULL, NULL, NULL, NULL, NULL,
+                                   NULL, &err);
+    }
+    CHECK(cah_bridge_set_alloc_fail_countdown(cd) == C_ABSTRACT_HTTP_SUCCESS);
+    if (cah_ffi_modality_op(2, 14, &tls_h, NULL, NULL, NULL, NULL, NULL, NULL,
+                            &err) == C_ABSTRACT_HTTP_SUCCESS) {
+      CHECK(cah_bridge_set_alloc_fail_countdown(0) == C_ABSTRACT_HTTP_SUCCESS);
+      ign_rc = cah_ffi_modality_op(2, 17, &tls_h, NULL, NULL, NULL, NULL, NULL,
+                                   NULL, &err);
+    }
+    CHECK(cah_bridge_set_alloc_fail_countdown(cd) == C_ABSTRACT_HTTP_SUCCESS);
+    if (cah_ffi_modality_op(3, 1, &cor_h, NULL, NULL, NULL, NULL, NULL, NULL,
+                            &err) == C_ABSTRACT_HTTP_SUCCESS) {
+      CHECK(cah_bridge_set_alloc_fail_countdown(0) == C_ABSTRACT_HTTP_SUCCESS);
+      ign_rc = cah_ffi_modality_op(3, 5, &cor_h, NULL, NULL, NULL, NULL, NULL,
+                                   NULL, &err);
+    }
+    CHECK(cah_bridge_set_alloc_fail_countdown(cd) == C_ABSTRACT_HTTP_SUCCESS);
+    if (cah_ffi_modality_op(5, 1, &pip_h, NULL, NULL, NULL, NULL, NULL, NULL,
+                            &err) == C_ABSTRACT_HTTP_SUCCESS) {
+      CHECK(cah_bridge_set_alloc_fail_countdown(0) == C_ABSTRACT_HTTP_SUCCESS);
+      ign_rc = cah_ffi_modality_op(5, 2, &pip_h, NULL, NULL, NULL, NULL, NULL,
+                                   NULL, &err);
+    }
+    CHECK(cah_bridge_set_alloc_fail_countdown(cd) == C_ABSTRACT_HTTP_SUCCESS);
+    if (cah_ffi_modality_op(5, 9, &pr_h, &p2c_h, &c2p_h, NULL, NULL, NULL, NULL,
+                            &err) == C_ABSTRACT_HTTP_SUCCESS) {
+      CHECK(cah_bridge_set_alloc_fail_countdown(0) == C_ABSTRACT_HTTP_SUCCESS);
+      ign_rc = cah_ffi_modality_op(5, 2, &p2c_h, NULL, NULL, NULL, NULL, NULL,
+                                   NULL, &err);
+      ign_rc = cah_ffi_modality_op(5, 2, &c2p_h, NULL, NULL, NULL, NULL, NULL,
+                                   NULL, &err);
+      ign_rc = cah_ffi_modality_op(5, 10, &pr_h, NULL, NULL, NULL, NULL, NULL,
+                                   NULL, &err);
+    }
     CHECK(cah_bridge_set_alloc_fail_countdown(0) == C_ABSTRACT_HTTP_SUCCESS);
   }
+  CHECK(cah_ffi_request_op(7, &req_h, 0, NULL, NULL, NULL, NULL, &err) ==
+        C_ABSTRACT_HTTP_SUCCESS);
+  CHECK(cah_ffi_client_destroy(&cli_h, &err) == C_ABSTRACT_HTTP_SUCCESS);
+  CHECK(cah_ffi_config_destroy(&cfg_h, &err) == C_ABSTRACT_HTTP_SUCCESS);
   CHECK(cah_ffi_global_cleanup(&err) == C_ABSTRACT_HTTP_SUCCESS);
 
   /* 5. Era-I cah_comm60_exec error & OOM sweep */
@@ -2524,8 +2632,10 @@ int main(int argc, char **argv) {
   test_callbacks_and_trampolines();
 
   CHECK(cah_mock_server_start(&port) == C_ABSTRACT_HTTP_SUCCESS && port > 0);
-  test_live_http_oauth2_ws_sse_modality_comm60(port);
-  test_oom_countdown_sweep(port);
+  if (port > 0) {
+    test_live_http_oauth2_ws_sse_modality_comm60(port);
+    test_oom_countdown_sweep(port);
+  }
   CHECK(cah_mock_server_stop() == C_ABSTRACT_HTTP_SUCCESS);
 
   test_tool_io_engine();

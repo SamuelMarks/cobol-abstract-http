@@ -3,12 +3,19 @@ cmake_minimum_required(VERSION 3.15...3.31)
 project(cobol-abstract-http VERSION 0.1.0 LANGUAGES C)
 
 include(GNUInstallDirs)
+include(FetchContent)
 
 # ------------------------------------------------------------------------------
 # Top-Level cobol-abstract-http Options
 # ------------------------------------------------------------------------------
+set(_cah_default_upstream "${CMAKE_CURRENT_SOURCE_DIR}/../c-abstract-http")
+if(DEFINED ENV{C_ABSTRACT_HTTP_SOURCE_DIR} AND EXISTS "$ENV{C_ABSTRACT_HTTP_SOURCE_DIR}/CMakeLists.txt")
+    set(_cah_default_upstream "$ENV{C_ABSTRACT_HTTP_SOURCE_DIR}")
+elseif(EXISTS "${_cah_default_upstream}/CMakeLists.txt")
+    get_filename_component(_cah_default_upstream "${_cah_default_upstream}" REALPATH)
+endif()
 set(C_ABSTRACT_HTTP_SOURCE_DIR
-    "${CMAKE_CURRENT_SOURCE_DIR}/../c-abstract-http"
+    "${_cah_default_upstream}"
     CACHE PATH "Path to upstream c-abstract-http source repository"
 )
 
@@ -41,20 +48,28 @@ option(C_ABSTRACT_HTTP_USE_OPENSSL "Use OpenSSL crypto provider" OFF)
 option(C_ABSTRACT_HTTP_USE_MBEDTLS "Use mbedTLS crypto provider" OFF)
 option(C_ABSTRACT_HTTP_USE_COMMONCRYPTO "Use Apple CommonCrypto provider" OFF)
 
-if(NOT EXISTS "${C_ABSTRACT_HTTP_SOURCE_DIR}/CMakeLists.txt")
-    message(FATAL_ERROR "c-abstract-http not found at ${C_ABSTRACT_HTTP_SOURCE_DIR}")
-endif()
-
 set(C_ABSTRACT_HTTP_BUILD_TESTING OFF CACHE BOOL "Disable upstream c-abstract-http tests" FORCE)
 set(BUILD_SHARED_LIBS OFF CACHE BOOL "Build upstream c-abstract-http as PIC static objects" FORCE)
 set(CMAKE_POSITION_INDEPENDENT_CODE ON)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
-add_subdirectory(
-    "${C_ABSTRACT_HTTP_SOURCE_DIR}"
-    "${CMAKE_BINARY_DIR}/c-abstract-http"
-    EXCLUDE_FROM_ALL
-)
+if(EXISTS "${C_ABSTRACT_HTTP_SOURCE_DIR}/CMakeLists.txt")
+    add_subdirectory(
+        "${C_ABSTRACT_HTTP_SOURCE_DIR}"
+        "${CMAKE_BINARY_DIR}/c-abstract-http"
+        EXCLUDE_FROM_ALL
+    )
+else()
+    message(STATUS "c-abstract-http not found at ${C_ABSTRACT_HTTP_SOURCE_DIR}; fetching standalone via FetchContent")
+    FetchContent_Declare(
+        c_abstract_http
+        GIT_REPOSITORY https://github.com/SamuelMarks/c-abstract-http.git
+        GIT_TAG master
+        GIT_SHALLOW TRUE
+        EXCLUDE_FROM_ALL
+    )
+    FetchContent_MakeAvailable(c_abstract_http)
+endif()
 
 if(APPLE AND CMAKE_C_COMPILER_ID STREQUAL "GNU" AND TARGET c-abstract-http)
     # FSF GCC on macOS does not grant system-header immunity to Apple SDK

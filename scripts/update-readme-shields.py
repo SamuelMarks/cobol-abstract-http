@@ -347,7 +347,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
     """
     parser = argparse.ArgumentParser(
         prog="update-readme-shields.py",
-        description="Verify 100.00% doc/test coverage and update README.md badges.",
+        description="Verify 100.00%% doc/test coverage and update README.md badges.",
     )
     parser.add_argument(
         "--root",

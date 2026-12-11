@@ -39,8 +39,71 @@ static volatile int g_retry_hits = 0;
 static uint16_t g_bound_port = 0;
 #ifdef _WIN32
 static HANDLE g_srv_thread = NULL;
+static volatile LONG g_active_workers = 0;
+static volatile int g_wsa_ready = 0;
+
+/** @brief Ensures Winsock 2.2 is initialized on Windows hosts. */
+static void cah_mock_ensure_wsa(void) {
+  if (!g_wsa_ready) {
+    WSADATA wsa;
+    if (WSAStartup(MAKEWORD(2, 2), &wsa) == 0) {
+      g_wsa_ready = 1;
+    }
+  }
+}
+
+/** @brief Increments active mock connection worker count. */
+static void cah_mock_worker_enter(void) {
+  (void)InterlockedIncrement(&g_active_workers);
+}
+
+/** @brief Decrements active mock connection worker count. */
+static void cah_mock_worker_leave(void) {
+  (void)InterlockedDecrement(&g_active_workers);
+}
+
+/**
+ * @brief Queries active mock connection worker count.
+ * @return Active worker thread count.
+ */
+static int cah_mock_workers_active(void) {
+  return (int)InterlockedCompareExchange(&g_active_workers, 0, 0);
+}
 #else
 static pthread_t g_srv_thread;
+static pthread_mutex_t g_worker_mu = PTHREAD_MUTEX_INITIALIZER;
+static int g_active_workers = 0;
+
+/** @brief No-op Winsock initializer on POSIX hosts. */
+static void cah_mock_ensure_wsa(void) {}
+
+/** @brief Increments active mock connection worker count. */
+static void cah_mock_worker_enter(void) {
+  (void)pthread_mutex_lock(&g_worker_mu);
+  g_active_workers++;
+  (void)pthread_mutex_unlock(&g_worker_mu);
+}
+
+/** @brief Decrements active mock connection worker count. */
+static void cah_mock_worker_leave(void) {
+  (void)pthread_mutex_lock(&g_worker_mu);
+  if (g_active_workers > 0) {
+    g_active_workers--;
+  }
+  (void)pthread_mutex_unlock(&g_worker_mu);
+}
+
+/**
+ * @brief Queries active mock connection worker count.
+ * @return Active worker thread count.
+ */
+static int cah_mock_workers_active(void) {
+  int n;
+  (void)pthread_mutex_lock(&g_worker_mu);
+  n = g_active_workers;
+  (void)pthread_mutex_unlock(&g_worker_mu);
+  return n;
+}
 #endif
 
 /* --- Minimal RFC 3174 SHA-1 + RFC 4648 Base64 for RFC 6455 Handshake --- */
@@ -614,6 +677,7 @@ static unsigned __stdcall client_conn_worker(void *arg) {
   free(arg);
   handle_client_conn(cli);
   cah_close_sock(cli);
+  cah_mock_worker_leave();
   return 0;
 }
 #else
@@ -622,6 +686,7 @@ static void *client_conn_worker(void *arg) {
   free(arg);
   handle_client_conn(cli);
   cah_close_sock(cli);
+  cah_mock_worker_leave();
   return NULL;
 }
 #endif
@@ -655,11 +720,14 @@ static void *srv_accept_loop(void *arg) {
           *carg = cli;
 #ifdef _WIN32
           {
-            HANDLE th = (HANDLE)_beginthreadex(NULL, 0, client_conn_worker,
-                                               carg, 0, NULL);
+            HANDLE th;
+            cah_mock_worker_enter();
+            th = (HANDLE)_beginthreadex(NULL, 0, client_conn_worker, carg, 0,
+                                        NULL);
             if (th != NULL) {
               CloseHandle(th);
             } else {
+              cah_mock_worker_leave();
               free(carg);
               handle_client_conn(cli);
               cah_close_sock(cli);
@@ -668,9 +736,11 @@ static void *srv_accept_loop(void *arg) {
 #else
           {
             pthread_t th;
+            cah_mock_worker_enter();
             if (pthread_create(&th, NULL, client_conn_worker, carg) == 0) {
               (void)pthread_detach(th);
             } else {
+              cah_mock_worker_leave();
               free(carg);
               handle_client_conn(cli);
               cah_close_sock(cli);
@@ -707,6 +777,7 @@ NO_DISCARD c_abstract_http_error_t cah_mock_server_start(uint16_t *out_port) {
     *out_port = g_bound_port;
     return C_ABSTRACT_HTTP_SUCCESS;
   }
+  cah_mock_ensure_wsa();
 #ifndef _WIN32
   (void)signal(SIGPIPE, SIG_IGN);
 #endif
@@ -758,6 +829,7 @@ NO_DISCARD c_abstract_http_error_t cah_mock_server_start(uint16_t *out_port) {
 }
 
 NO_DISCARD c_abstract_http_error_t cah_mock_server_stop(void) {
+  int wait_i;
   if (!g_srv_running) {
     return C_ABSTRACT_HTTP_SUCCESS;
   }
@@ -769,6 +841,16 @@ NO_DISCARD c_abstract_http_error_t cah_mock_server_stop(void) {
 #else
   (void)pthread_join(g_srv_thread, NULL);
 #endif
+  for (wait_i = 0; wait_i < 200 && cah_mock_workers_active() > 0; wait_i++) {
+#ifdef _WIN32
+    Sleep(5);
+#else
+    struct timeval tv;
+    tv.tv_sec = 0;
+    tv.tv_usec = 5000;
+    (void)select(0, NULL, NULL, NULL, &tv);
+#endif
+  }
   if (g_listen_sock != CAH_INVALID_SOCK) {
     cah_close_sock(g_listen_sock);
     g_listen_sock = CAH_INVALID_SOCK;
@@ -856,7 +938,7 @@ static void *oauth_redir_worker(void *arg) {
   int port = is_eof ? (raw_port - 100000) : (is_err ? (-raw_port) : raw_port);
   int attempt;
   free(arg);
-  for (attempt = 0; attempt < 40; attempt++) {
+  for (attempt = 0; attempt < 200; attempt++) {
     cah_sock_t s;
     struct sockaddr_in a;
 #ifdef _WIN32
@@ -948,6 +1030,7 @@ cah_mock_pick_unused_port(int32_t *out_port) {
   if (out_port == NULL) {
     return C_ABSTRACT_HTTP_ERR_INVAL;
   }
+  cah_mock_ensure_wsa();
   s = socket(AF_INET, SOCK_STREAM, 0);
   if (s == CAH_INVALID_SOCK) {
     return C_ABSTRACT_HTTP_ERR_SYSCALL;
@@ -1043,6 +1126,7 @@ NO_DISCARD c_abstract_http_error_t cah_mock_open_udp_sock(int32_t *out_fd) {
   if (out_fd == NULL) {
     return C_ABSTRACT_HTTP_ERR_INVAL;
   }
+  cah_mock_ensure_wsa();
   s = socket(AF_INET, SOCK_DGRAM, 0);
   if (s == CAH_INVALID_SOCK) {
     *out_fd = -1;

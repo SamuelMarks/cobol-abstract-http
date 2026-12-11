@@ -611,13 +611,10 @@ static NO_DISCARD cah_tool_err_t cah_parse_using_params(
     int eq_val = 0;
     int eq_con = 0;
     ign_rc = cah_next_tok(&p, end, tok);
-    if (tok[0] == '\0') {
+    if (tok[0] == '\0' || strcmp(tok, ".") == 0) {
       break;
     }
     ign_rc = cah_strip_dot(tok, &dot);
-    if (tok[0] == '\0') {
-      break;
-    }
     ign_rc = cah_str_ieq(tok, "USING", &eq_u);
     ign_rc = cah_str_ieq(tok, "RETURNING", &eq_r);
     if (eq_u) {
@@ -1863,7 +1860,7 @@ static NO_DISCARD cah_tool_err_t cah_inst_put_dot(cah_inst_writer_t *w) {
 /**
  * @brief Emits a coverage probe `CALL` line and records a TSV row.
  * @param[in,out] w Instrumenter writer state.
- * @param[in] kind Probe metric kind (`'F'`, `'L'`, or `'B'`).
+ * @param[in] kind Probe metric kind (F, L, or B).
  * @param[in] line_no 1-based original COBOL line number.
  * @param[in] detail Human-readable unit/statement/branch label.
  * @return CAH_TOOL_OK.

@@ -9,7 +9,7 @@
 <!-- CAH-SHIELDS-END -->
 [![CI & Pre-Commit Suite](https://github.com/SamuelMarks/cobol-abstract-http/actions/workflows/ci.yml/badge.svg)](https://github.com/SamuelMarks/cobol-abstract-http/actions/workflows/ci.yml)
 
-Complete, zero-panic, strongly-typed COBOL bindings and native SDK for [`c-abstract-http`](../c-abstract-http) spanning **63 years of COBOL standardization (`COBOL-60` through `COBOL-2023`)** over deterministic [`cdd-c`](../cdd-c) code generation and an ISO C89/C90 slot+generation FFI bridge.
+Complete, zero-panic, strongly-typed COBOL bindings and native SDK for [`c-abstract-http`](https://github.com/SamuelMarks/c-abstract-http) spanning **63 years of COBOL standardization (`COBOL-60` through `COBOL-2023`)** over deterministic [`cdd-c`](https://github.com/SamuelMarks/cdd-c) code generation and an ISO C89/C90 slot+generation FFI bridge.
 
 Every subsystem of `c-abstract-http` is exposed natively in COBOL:
 - **HTTP/1.1, HTTP/2 & HTTP/3 REST Client**: `GET`, `POST`, `PUT`, `DELETE`, `PATCH`, `HEAD`, `OPTIONS`, `TRACE`, custom headers, RFC 6265 cookie jars, streaming upload/download/progress callbacks, cooperative cancellation tokens, and direct save-to-file.
@@ -90,7 +90,7 @@ All upstream `c-abstract-http` CMake options forward transparently from the top-
 ### Prerequisites
 - C89-capable compiler (`clang` or `gcc`) and `cmake >= 3.15`
 - `GnuCOBOL` (`cobc >= 3.1` and `libcob`)
-- Sibling repositories [`../c-abstract-http`](../c-abstract-http) and [`../cdd-c`](../cdd-c)
+- Optional local sibling checkouts [`c-abstract-http`](https://github.com/SamuelMarks/c-abstract-http) (auto-fetched via CMake `FetchContent` if absent) and [`cdd-c`](https://github.com/SamuelMarks/cdd-c) (for live FFI regeneration)
 - `doxygen`, `python3`, `gcovr`, and `shellcheck` (for documentation, lint, and coverage gates)
 
 ### Build, Lint, Test & Verify 100.00% Coverage

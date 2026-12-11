@@ -42,8 +42,8 @@ fmt-check:
 	$(PYTHON) scripts/format-code.py --check
 
 doc-check: build-tools
-	doxygen Doxyfile
 	$(PYTHON) scripts/check-c-docs.py
+	$(PYTHON) scripts/check-py-quality.py
 	./bin/cah-doc-check
 
 type-check: build-tools
@@ -73,4 +73,4 @@ check-all:
 	$(MAKE) shields
 
 clean:
-	rm -rf $(BUILD_DIR) $(COV_BUILD_DIR) bin lib docs/html docs/xml
+	rm -rf $(BUILD_DIR) $(COV_BUILD_DIR) bin lib docs/html docs/xml .coverage .coverage.*

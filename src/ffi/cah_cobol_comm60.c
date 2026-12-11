@@ -194,6 +194,9 @@ NO_DISCARD c_abstract_http_error_t cah_comm60_exec(cah_comm60_area_t *comm) {
   }
 
   rc = cah_wire_set_error(&err, 0, 0, 0, "cah_comm60_exec", "OK");
+  memset(&cli_h, 0, sizeof(cli_h));
+  memset(&req_h, 0, sizeof(req_h));
+  memset(&aux_h, 0, sizeof(aux_h));
 
   switch (comm->opcode) {
   case CAH_COMM60_OP_INIT:

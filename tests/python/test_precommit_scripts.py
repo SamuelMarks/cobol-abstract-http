@@ -2,9 +2,11 @@
 """Unit test suite achieving 100% line, branch, and function coverage for scripts.
 
 Exercises every code path and unified error enum variant across:
+  - ``scripts/check-c-docs.py``
   - ``scripts/format-code.py``
   - ``scripts/check-py-quality.py``
   - ``scripts/run-hooks.py``
+  - ``scripts/update-readme-shields.py``
 """
 
 from __future__ import annotations
@@ -17,12 +19,13 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import xml.etree.ElementTree as ET
 from contextlib import redirect_stderr, redirect_stdout
-from types import ModuleType
+from typing import Any
 from unittest import mock
 
 
-def _load_script_module(module_name: str, rel_script: str) -> ModuleType:
+def _load_script_module(module_name: str, rel_script: str) -> Any:
     """Dynamically load a hyphenated script from ``scripts/`` as a Python module.
 
     Args:
@@ -30,7 +33,7 @@ def _load_script_module(module_name: str, rel_script: str) -> ModuleType:
         rel_script: Repository-relative script path (e.g. ``scripts/format-code.py``).
 
     Returns:
-        Loaded Python ``ModuleType`` instance.
+        Loaded Python module instance.
 
     """
     repo_root = pathlib.Path(__file__).resolve().parent.parent.parent
@@ -43,6 +46,7 @@ def _load_script_module(module_name: str, rel_script: str) -> ModuleType:
     return module
 
 
+cdoc_mod = _load_script_module("cah_check_c_docs", "scripts/check-c-docs.py")
 fmt_mod = _load_script_module("cah_format_code", "scripts/format-code.py")
 pyq_mod = _load_script_module("cah_check_py_quality", "scripts/check-py-quality.py")
 hooks_mod = _load_script_module("cah_run_hooks", "scripts/run-hooks.py")
@@ -629,7 +633,8 @@ class TestRunHooksScript(unittest.TestCase):
                     hooks_mod.stage_cobc_syntax(root), hooks_mod.HookStageError.OK
                 )
 
-            # regen-ffi-check: skip branch, regen fail, git diff fail, git diff ok, no-.git ok
+            # regen-ffi-check: default skip, explicit Windows skip, regen fail,
+            # git diff fail, git diff ok, no-.git ok
             with (
                 mock.patch.dict(os.environ, {"CDD_C_BIN": str(root / "missing-cdd-c")}),
                 redirect_stdout(out),
@@ -649,20 +654,29 @@ class TestRunHooksScript(unittest.TestCase):
             with (
                 mock.patch.dict(os.environ, env_vars),
                 mock.patch("shutil.which", return_value="/bin/bash"),
+                redirect_stdout(out),
+            ):
+                self.assertEqual(
+                    hooks_mod.stage_regen_ffi_check(root, is_windows=True),
+                    hooks_mod.HookStageError.OK,
+                )
+            with (
+                mock.patch.dict(os.environ, env_vars),
+                mock.patch("shutil.which", return_value="/bin/bash"),
             ):
                 with mock.patch.object(hooks_mod, "exec_step", return_value=1):
                     self.assertEqual(
-                        hooks_mod.stage_regen_ffi_check(root),
+                        hooks_mod.stage_regen_ffi_check(root, is_windows=False),
                         hooks_mod.HookStageError.FFI_DRIFT,
                     )
                 with mock.patch.object(hooks_mod, "exec_step", side_effect=[0, 1]):
                     self.assertEqual(
-                        hooks_mod.stage_regen_ffi_check(root),
+                        hooks_mod.stage_regen_ffi_check(root, is_windows=False),
                         hooks_mod.HookStageError.FFI_DRIFT,
                     )
                 with mock.patch.object(hooks_mod, "exec_step", side_effect=[0, 0]):
                     self.assertEqual(
-                        hooks_mod.stage_regen_ffi_check(root),
+                        hooks_mod.stage_regen_ffi_check(root, is_windows=False),
                         hooks_mod.HookStageError.OK,
                     )
                 # Without .git directory
@@ -670,7 +684,7 @@ class TestRunHooksScript(unittest.TestCase):
                 no_git.mkdir()
                 with mock.patch.object(hooks_mod, "exec_step", return_value=0):
                     self.assertEqual(
-                        hooks_mod.stage_regen_ffi_check(no_git),
+                        hooks_mod.stage_regen_ffi_check(no_git, is_windows=False),
                         hooks_mod.HookStageError.OK,
                     )
 
@@ -1309,6 +1323,183 @@ class TestUpdateReadmeShieldsScript(unittest.TestCase):
                         shields_mod.main(None),
                         int(shields_mod.ShieldsErrorCode.OK),
                     )
+
+
+class TestCheckCDocsScript(unittest.TestCase):
+    """Exhaustive unit tests for ``scripts/check-c-docs.py``."""
+
+    def test_xml_helpers_and_doxygen_failure(self) -> None:
+        """Verify XML text helpers, default root, and Doxygen non-zero exit handling."""
+        self.assertTrue(cdoc_mod.default_repo_root().is_dir())
+        self.assertFalse(cdoc_mod.has_text(None))
+        self.assertEqual(cdoc_mod.elem_text(None), "")
+
+        empty_el = ET.fromstring("<briefdescription>   </briefdescription>")
+        text_el = ET.fromstring("<type>const char *</type>")
+        self.assertFalse(cdoc_mod.has_text(empty_el))
+        self.assertTrue(cdoc_mod.has_text(text_el))
+        self.assertEqual(cdoc_mod.elem_text(text_el), "const char *")
+
+        out = io.StringIO()
+        err = io.StringIO()
+        fail_proc = subprocess.CompletedProcess(
+            args=["doxygen"], returncode=1, stdout="warn", stderr="err"
+        )
+        sig_proc = subprocess.CompletedProcess(
+            args=["doxygen"], returncode=-11, stdout="", stderr=""
+        )
+        with (
+            mock.patch("subprocess.run", side_effect=[sig_proc, fail_proc]),
+            redirect_stdout(out),
+            redirect_stderr(err),
+        ):
+            self.assertEqual(cdoc_mod.main(), 1)
+        self.assertIn("Doxygen failed", err.getvalue())
+
+    def test_full_xml_audit_pass_and_violation_branches(self) -> None:
+        """Exercise every documented and undocumented C89 XML/source audit branch."""
+        out = io.StringIO()
+        err = io.StringIO()
+        ok_proc = subprocess.CompletedProcess(
+            args=["doxygen"], returncode=0, stdout="", stderr=""
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = pathlib.Path(tmp).resolve()
+            # 1. Missing xml_dir + missing file + missing @file/@module tags
+            bad_c = root / "bad.c"
+            bad_c.write_text("int x;\n", encoding="utf-8")
+            with (
+                mock.patch("subprocess.run", return_value=ok_proc),
+                redirect_stdout(out),
+                redirect_stderr(err),
+            ):
+                rc_bad = cdoc_mod.run_c_doc_check(
+                    root=root, target_files=("missing.h", "bad.c")
+                )
+            self.assertEqual(rc_bad, cdoc_mod.CDocErrorCode.UNDOCUMENTED_ENTITY)
+
+            # 2. Populate XML directory with all compound/member kinds (documented & undocumented)
+            good_h = root / "good.h"
+            good_h.write_text(
+                "/** @file good.h\n * @brief Header.\n * @defgroup g Group\n */\n",
+                encoding="utf-8",
+            )
+            xml_dir = root / "docs" / "xml"
+            xml_dir.mkdir(parents=True)
+            (xml_dir / "index.xml").write_text("<doxygenindex/>", encoding="utf-8")
+
+            # Clean 100% documented XML
+            (xml_dir / "good.xml").write_text(
+                "<doxygen>"
+                '  <compounddef id="s1" kind="struct">'
+                "    <compoundname>my_struct</compoundname>"
+                "    <briefdescription><para>Struct brief.</para></briefdescription>"
+                '    <sectiondef><memberdef id="f1" kind="variable">'
+                "      <name>field_a</name>"
+                "      <detaileddescription><para>Field doc.</para></detaileddescription>"
+                "    </memberdef></sectiondef>"
+                "  </compounddef>"
+                '  <compounddef id="s1" kind="struct">'
+                "    <compoundname>my_struct</compoundname>"
+                "  </compounddef>"
+                '  <compounddef id="d1" kind="dir">'
+                "    <compoundname>include</compoundname>"
+                "  </compounddef>"
+                '  <compounddef id="file1" kind="file">'
+                "    <compoundname>good.h</compoundname>"
+                "    <sectiondef>"
+                '      <memberdef id="e1" kind="enum">'
+                "        <name>my_enum</name>"
+                "        <briefdescription><para>Enum doc.</para></briefdescription>"
+                "      </memberdef>"
+                '      <memberdef id="e1" kind="enum">'
+                "        <name>my_enum</name>"
+                "      </memberdef>"
+                '      <memberdef id="" kind="define">'
+                "        <name>MY_MACRO</name>"
+                "      </memberdef>"
+                '      <memberdef id="fn_void" kind="function">'
+                "        <type>void</type>"
+                "        <name>do_nop</name>"
+                "        <briefdescription><para>No-op.</para></briefdescription>"
+                "        <param><type>void</type></param>"
+                "      </memberdef>"
+                '      <memberdef id="fn_ret" kind="function">'
+                "        <type>int</type>"
+                "        <name>do_add</name>"
+                "        <detaileddescription>"
+                "          <para>Adds.</para>"
+                '          <simplesect kind="return"><para>Sum.</para></simplesect>'
+                "          <parameterlist>"
+                "            <parameteritem><parameternamelist>"
+                "              <parametername>lhs</parametername>"
+                "              <parametername></parametername>"
+                "            </parameternamelist></parameteritem>"
+                "          </parameterlist>"
+                "        </detaileddescription>"
+                "        <param><type>int</type><declname>lhs</declname></param>"
+                "      </memberdef>"
+                "    </sectiondef>"
+                "  </compounddef>"
+                "</doxygen>",
+                encoding="utf-8",
+            )
+            with (
+                mock.patch("subprocess.run", return_value=ok_proc),
+                redirect_stdout(out),
+                redirect_stderr(err),
+            ):
+                self.assertEqual(
+                    cdoc_mod.run_c_doc_check(root=root, target_files=("good.h",)),
+                    cdoc_mod.CDocErrorCode.OK,
+                )
+                with mock.patch.object(cdoc_mod, "TARGET_FILES", ("good.h",)):
+                    self.assertEqual(cdoc_mod.main(root=root), 0)
+
+            # 3. Undocumented struct, field, typedef, function, and parameter XML branches
+            (xml_dir / "bad_entities.xml").write_text(
+                "<doxygen>"
+                '  <compounddef id="u_bad" kind="union">'
+                "    <compoundname>bad_union</compoundname>"
+                "    <briefdescription></briefdescription>"
+                '    <sectiondef><memberdef id="uf1" kind="variable">'
+                "      <name>bad_field</name>"
+                "    </memberdef></sectiondef>"
+                "  </compounddef>"
+                '  <compounddef id="g_bad" kind="group">'
+                "    <compoundname>grp</compoundname>"
+                "    <sectiondef>"
+                '      <memberdef id="td_bad" kind="typedef">'
+                "        <name>bad_td</name>"
+                "      </memberdef>"
+                '      <memberdef id="fn_bad" kind="function">'
+                "        <type>int</type>"
+                "        <name>bad_fn</name>"
+                "        <briefdescription><para>Missing return.</para></briefdescription>"
+                "        <param><type>int</type><declname>undoc_arg</declname></param>"
+                "      </memberdef>"
+                "    </sectiondef>"
+                "  </compounddef>"
+                "</doxygen>",
+                encoding="utf-8",
+            )
+            err_bad = io.StringIO()
+            with (
+                mock.patch("subprocess.run", return_value=ok_proc),
+                redirect_stdout(out),
+                redirect_stderr(err_bad),
+            ):
+                rc_xml_bad = cdoc_mod.run_c_doc_check(
+                    root=root, target_files=("good.h",)
+                )
+            self.assertEqual(rc_xml_bad, cdoc_mod.CDocErrorCode.UNDOCUMENTED_ENTITY)
+            err_txt = err_bad.getvalue()
+            self.assertIn("Undocumented union: bad_union", err_txt)
+            self.assertIn("Undocumented field bad_union::bad_field", err_txt)
+            self.assertIn("Undocumented typedef: bad_td", err_txt)
+            self.assertIn("Incomplete function doc (@brief/@return): bad_fn", err_txt)
+            self.assertIn("Undocumented parameter 'undoc_arg' in bad_fn", err_txt)
 
 
 if __name__ == "__main__":  # pragma: no cover

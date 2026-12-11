@@ -7,16 +7,16 @@ headers, FFI bridge units, tool sources, and generated COBOL shims.
 
 from __future__ import annotations
 
-import glob
-import os
+import enum
+import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import xml.etree.ElementTree as ET
+from collections.abc import Sequence
 
-REPO_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-
-TARGET_FILES = [
+TARGET_FILES: tuple[str, ...] = (
     "include/cah_ffi_umbrella.h",
     "include/cah_cobol_bridge.h",
     "include/cah_tool_io.h",
@@ -27,10 +27,28 @@ TARGET_FILES = [
     "tools/cah_tool_io.c",
     "generated/c_abstract_http_cobol_shim.h",
     "generated/c_abstract_http_cobol_shim.c",
-]
+)
 
 
-def has_text(elem):
+class CDocErrorCode(enum.IntEnum):
+    """Single unified error enum for C89 Doxygen documentation verification."""
+
+    OK = 0
+    DOXYGEN_FAILED = 1
+    UNDOCUMENTED_ENTITY = 2
+
+
+def default_repo_root() -> pathlib.Path:
+    """Return the repository root directory containing ``scripts/``.
+
+    Returns:
+        Absolute ``pathlib.Path`` of the repository root.
+
+    """
+    return pathlib.Path(__file__).resolve().parent.parent
+
+
+def has_text(elem: ET.Element | None) -> bool:
     """Return True if an XML element has non-whitespace text content.
 
     Args:
@@ -45,28 +63,69 @@ def has_text(elem):
     return bool("".join(elem.itertext()).strip())
 
 
-def main():
-    """Run Doxygen and verify 100.00% C89 doc coverage across all 5 metrics."""
-    os.chdir(REPO_ROOT)
+def elem_text(elem: ET.Element | None) -> str:
+    """Extract stripped concatenated text from an optional XML element.
+
+    Args:
+        elem: Doxygen XML element or ``None``.
+
+    Returns:
+        Stripped text content, or ``""`` when ``elem`` is ``None``.
+
+    """
+    if elem is None:
+        return ""
+    return "".join(elem.itertext()).strip()
+
+
+def run_c_doc_check(
+    root: pathlib.Path | None = None,
+    target_files: Sequence[str] | None = None,
+) -> CDocErrorCode:
+    """Run Doxygen and verify 100.00% C89 doc coverage across all 5 metrics.
+
+    Args:
+        root: Optional repository root directory override.
+        target_files: Optional repository-relative C89 files to audit.
+
+    Returns:
+        ``CDocErrorCode.OK`` when 100.00% documented, else a failure variant.
+
+    """
+    eff_root = default_repo_root() if root is None else root.resolve()
+    eff_targets = TARGET_FILES if target_files is None else target_files
     proc = subprocess.run(
-        ["doxygen", "Doxyfile"], capture_output=True, text=True, check=False
+        ["doxygen", "Doxyfile"],
+        cwd=str(eff_root),
+        capture_output=True,
+        text=True,
+        check=False,
     )
+    if proc.returncode < 0:
+        shutil.rmtree(eff_root / "docs" / "html", ignore_errors=True)
+        shutil.rmtree(eff_root / "docs" / "xml", ignore_errors=True)
+        proc = subprocess.run(
+            ["doxygen", "Doxyfile"],
+            cwd=str(eff_root),
+            capture_output=True,
+            text=True,
+            check=False,
+        )
     if proc.returncode != 0:
         sys.stderr.write("[C-DOC] Doxygen failed with warnings/errors:\n")
         sys.stderr.write(proc.stdout + proc.stderr)
-        return 1
+        return CDocErrorCode.DOXYGEN_FAILED
 
     totals = {"file": 0, "module": 0, "class": 0, "function": 0, "arg": 0}
     covered = {"file": 0, "module": 0, "class": 0, "function": 0, "arg": 0}
-    errors = []
+    errors: list[str] = []
 
-    for rel in TARGET_FILES:
-        full = os.path.join(REPO_ROOT, rel)
-        if not os.path.isfile(full):
-            errors.append("Missing C89 file: " + rel)
+    for rel in eff_targets:
+        full = eff_root / rel
+        if not full.is_file():
+            errors.append(f"Missing C89 file: {rel}")
             continue
-        with open(full, encoding="utf-8") as handle:
-            src = handle.read()
+        src = full.read_text(encoding="utf-8")
 
         totals["file"] += 1
         if "@file" in src and "@brief" in src:
@@ -80,16 +139,17 @@ def main():
         else:
             errors.append(f"{rel}: missing @defgroup/@ingroup/@module")
 
-    xml_dir = os.path.join(REPO_ROOT, "docs", "xml")
-    seen_compounds = set()
-    seen_members = set()
-    for xml_path in sorted(glob.glob(os.path.join(xml_dir, "*.xml"))):
-        base = os.path.basename(xml_path)
-        if base in ("index.xml", "combine.xslt"):
+    xml_dir = eff_root / "docs" / "xml"
+    seen_compounds: set[str] = set()
+    seen_members: set[str] = set()
+    xml_files = sorted(xml_dir.glob("*.xml")) if xml_dir.is_dir() else []
+
+    for xml_path in xml_files:
+        if xml_path.name in ("index.xml", "combine.xslt"):
             continue
         tree = ET.parse(xml_path)
-        root = tree.getroot()
-        for cdef in root.findall("compounddef"):
+        xml_root = tree.getroot()
+        for cdef in xml_root.findall("compounddef"):
             cid = cdef.get("id", "")
             kind = cdef.get("kind", "")
             cname = cdef.findtext("compoundname", "")
@@ -114,12 +174,12 @@ def main():
                     else:
                         errors.append(f"Undocumented field {cname}::{mname}")
 
-            if kind in ("file", "group"):
+            elif kind in ("file", "group"):
                 for mdef in cdef.findall(".//memberdef"):
                     mid = mdef.get("id", "")
-                    if mid and mid in seen_members:
-                        continue
                     if mid:
+                        if mid in seen_members:
+                            continue
                         seen_members.add(mid)
                     mkind = mdef.get("kind", "")
                     mname = mdef.findtext("name", "")
@@ -136,11 +196,7 @@ def main():
                         has_brief = has_text(mdef.find("briefdescription")) or has_text(
                             mdef.find("detaileddescription")
                         )
-                        ret_type = (
-                            "".join(mdef.find("type").itertext()).strip()
-                            if mdef.find("type") is not None
-                            else ""
-                        )
+                        ret_type = elem_text(mdef.find("type"))
                         has_ret = (ret_type == "void") or (
                             mdef.find(".//simplesect[@kind='return']") is not None
                         )
@@ -151,18 +207,14 @@ def main():
                                 f"Incomplete function doc (@brief/@return): {mname}"
                             )
 
-                        param_docs = set()
+                        param_docs: set[str] = set()
                         for pi in mdef.findall(".//parameteritem"):
                             for pn in pi.findall(".//parametername"):
                                 if pn.text:
                                     param_docs.add(pn.text.strip())
 
                         for p in mdef.findall("param"):
-                            ptype = (
-                                "".join(p.find("type").itertext()).strip()
-                                if p.find("type") is not None
-                                else ""
-                            )
+                            ptype = elem_text(p.find("type"))
                             decl = p.findtext("declname", "").strip()
                             if ptype == "void" and not decl:
                                 continue
@@ -185,11 +237,25 @@ def main():
     if errors:
         for err in errors:
             sys.stderr.write(f"[C-DOC] ERROR: {err}\n")
-        return 1
+        return CDocErrorCode.UNDOCUMENTED_ENTITY
 
     print("[C-DOC] PASS: 100.00% C89 doc coverage across all 5 granularities.")
-    return 0
+    return CDocErrorCode.OK
 
 
-if __name__ == "__main__":
+def main(root: pathlib.Path | None = None) -> int:
+    """CLI entry point returning ``0`` on 100% C89 doc coverage or ``1`` on failure.
+
+    Args:
+        root: Optional repository root directory override.
+
+    Returns:
+        Exit status code (``0`` on pass, ``1`` on failure).
+
+    """
+    code = run_c_doc_check(root=root)
+    return 0 if code == CDocErrorCode.OK else 1
+
+
+if __name__ == "__main__":  # pragma: no cover
     sys.exit(main())

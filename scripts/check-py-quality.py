@@ -299,7 +299,7 @@ def parse_args(argv: Sequence[str]) -> argparse.Namespace:
 
     """
     parser = argparse.ArgumentParser(
-        description="Verify 100% Python docstring coverage and syntax compilation."
+        description="Verify 100%% Python docstring coverage and syntax compilation."
     )
     parser.add_argument(
         "paths",

@@ -17,7 +17,7 @@ repos:
   # 1. PyPI Standard File Hygiene, Line Endings, Shebang & Schema Hooks
   # ----------------------------------------------------------------------------
   - repo: https://github.com/pre-commit/pre-commit-hooks
-    rev: v5.0.0
+    rev: v6.0.0
     hooks:
       - id: check-merge-conflict
       - id: check-case-conflict
@@ -41,7 +41,7 @@ repos:
   # 2. PyPI C89 Code Formatting Hook (clang-format wheel)
   # ----------------------------------------------------------------------------
   - repo: https://github.com/pre-commit/mirrors-clang-format
-    rev: v19.1.7
+    rev: v22.1.5
     hooks:
       - id: clang-format
         name: Check & format ISO C89 sources (PyPI clang-format)
@@ -52,9 +52,9 @@ repos:
   # 3. PyPI Python Linter & Formatter Hooks (ruff wheel)
   # ----------------------------------------------------------------------------
   - repo: https://github.com/astral-sh/ruff-pre-commit
-    rev: v0.9.10
+    rev: v0.17.0
     hooks:
-      - id: ruff
+      - id: ruff-check
         name: Lint Python scripts & docstrings (PyPI ruff)
         args: ['--select=E,F,W,I,B,UP,D', '--ignore=E501,D203,D213,D105,D107']
       - id: ruff-format
@@ -65,7 +65,7 @@ repos:
   # 4. PyPI Shell Script Static Analysis Hook (shellcheck-py wheel)
   # ----------------------------------------------------------------------------
   - repo: https://github.com/shellcheck-py/shellcheck-py
-    rev: v0.10.0.1
+    rev: v0.11.0.1
     hooks:
       - id: shellcheck
         name: Lint POSIX shell scripts (PyPI shellcheck-py)

@@ -387,7 +387,8 @@ cah_cob_to_bytes(const void *buf, uint32_t len, uint32_t cap, void **out_data,
  * @param[in] src_len Source byte length.
  * @param[out] dst Destination COBOL `PIC X` buffer.
  * @param[in] dst_cap Capacity of `dst` in bytes.
- * @param[in] pad_spaces Non-zero to pad unused tail bytes with `' '` (`0x20`).
+ * @param[in] pad_spaces Non-zero to pad unused tail bytes with ASCII space
+ * (`0x20`).
  * @param[out] out_actual_len Receives `src_len` (even on truncation).
  * @param[out] out_err Optional COBOL error wire record populated on truncation.
  * @return C_ABSTRACT_HTTP_SUCCESS or C_ABSTRACT_HTTP_ERR_MSGSIZE on truncation.

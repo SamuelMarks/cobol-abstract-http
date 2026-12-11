@@ -117,7 +117,7 @@ for isrc in "$INST_SRC_DIR"/*.cbl; do
         "${INC_FLAGS[@]}" -o "$iobj" "$isrc"
       ;;
     *)
-      if head -n 2 "$isrc" | grep -qi "SOURCE FORMAT IS FREE"; then
+      if grep -qi "SOURCE FORMAT IS FREE" < <(head -n 2 "$isrc"); then
         "$COBC" -c -fstatic-call --free \
           -conf=config/dialects/cobol2023.conf -Wno-pending \
           "${INC_FLAGS[@]}" -o "$iobj" "$isrc"
@@ -140,6 +140,11 @@ for isrc in "$INST_SRC_DIR"/*.cbl; do
   esac
 done
 
+CAH_UPSTREAM_LIB="$COV_BUILD_DIR/c-abstract-http/libc-abstract-http.a"
+if [ ! -f "$CAH_UPSTREAM_LIB" ] && [ -f "$COV_BUILD_DIR/_deps/c_abstract_http-build/libc-abstract-http.a" ]; then
+  CAH_UPSTREAM_LIB="$COV_BUILD_DIR/_deps/c_abstract_http-build/libc-abstract-http.a"
+fi
+
 C_LINK_ARCHIVES=(
   "$COV_BUILD_DIR/lib/libcah_test_abi_oracle.a"
   "$COV_BUILD_DIR/lib/libcah_mock_server.a"
@@ -148,7 +153,7 @@ C_LINK_ARCHIVES=(
   "$COV_BUILD_DIR/src/CMakeFiles/cobol_abstract_http_static.dir/ffi/cah_cobol_bridge.c.o"
   "$COV_BUILD_DIR/src/CMakeFiles/cobol_abstract_http_static.dir/ffi/cah_cobol_callbacks.c.o"
   "$COV_BUILD_DIR/src/CMakeFiles/cobol_abstract_http_static.dir/ffi/cah_cobol_comm60.c.o"
-  "$COV_BUILD_DIR/c-abstract-http/libc-abstract-http.a"
+  "$CAH_UPSTREAM_LIB"
   "$COV_BUILD_DIR/_deps/c89stringutils-build/c89stringutils/libc89stringutils.a"
   "$COV_BUILD_DIR/_deps/cfs-build/libcfs.a"
 )

@@ -434,8 +434,8 @@
                WS-D2 WS-B2 CAH-ERROR
            END-CALL
 
-           MOVE "/tmp/cah_thttp_out.bin" TO WS-B3
-           MOVE 22 TO WS-D3-LEN
+           MOVE "cah_thttp_out.bin" TO WS-B3
+           MOVE 17 TO WS-D3-LEN
            MOVE 64 TO WS-D3-CAP
            MOVE 1 TO WS-D3-TRM
            CALL "CAHRESV" USING CAH-RES-HDL WS-D3 WS-B3 CAH-ERROR
@@ -444,6 +444,9 @@
                ADD 1 TO WS-FAILS
                END-ADD
            END-IF
+           MOVE "cah_thttp_out.bin" & X"00" TO WS-B3
+           CALL "remove" USING BY REFERENCE WS-B3 RETURNING WS-RC
+           END-CALL
            CALL "CAHREFR" USING CAH-RES-HDL CAH-ERROR
            END-CALL
 
