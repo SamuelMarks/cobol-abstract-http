@@ -1,13 +1,13 @@
 # cobol-abstract-http
 
 <!-- CAH-SHIELDS-START -->
-![Doc Coverage](https://img.shields.io/badge/docs_(arg%2C_fn%2C_class%2C_file%2C_module)-100.00%25-brightgreen)
-![Test Coverage](https://img.shields.io/badge/coverage_(fn%2C_line%2C_branch)-100.00%25-brightgreen)
-![COBOL Dialects](https://img.shields.io/badge/COBOL_standards-1960--2023_(10%2F10)-blue)
-![C Bridge](https://img.shields.io/badge/FFI_bridge-ISO_C89%2FC90-informational)
-![License](https://img.shields.io/badge/license-Apache--2.0%20OR%20MIT-brightgreen)
-<!-- CAH-SHIELDS-END -->
 [![CI & Pre-Commit Suite](https://github.com/SamuelMarks/cobol-abstract-http/actions/workflows/ci.yml/badge.svg)](https://github.com/SamuelMarks/cobol-abstract-http/actions/workflows/ci.yml)
+[![Doc Coverage](https://img.shields.io/badge/doc%20coverage%20%28arg%2C%20fn%2C%20class%2C%20file%2C%20module%29-100.00%25-brightgreen.svg)](#build-lint-test--verify-10000-coverage)
+[![Test Coverage](https://img.shields.io/badge/test%20coverage%20%28fn%2C%20line%2C%20branch%29-100.00%25-brightgreen.svg)](#build-lint-test--verify-10000-coverage)
+[![COBOL Dialects](https://img.shields.io/badge/COBOL%20standards-1960--2023%20%2810%20of%2010%29-blue.svg)](#10-standard-cobol-support-matrix-19602023)
+[![C Bridge](https://img.shields.io/badge/FFI%20bridge-ISO%20C89%20%7C%20C90-informational.svg)](ARCHITECTURE.md)
+[![License](https://img.shields.io/badge/license-Apache--2.0%20OR%20MIT-brightgreen.svg)](#license)
+<!-- CAH-SHIELDS-END -->
 
 Complete, zero-panic, strongly-typed COBOL bindings and native SDK for [`c-abstract-http`](https://github.com/SamuelMarks/c-abstract-http) spanning **63 years of COBOL standardization (`COBOL-60` through `COBOL-2023`)** over deterministic [`cdd-c`](https://github.com/SamuelMarks/cdd-c) code generation and an ISO C89/C90 slot+generation FFI bridge.
 

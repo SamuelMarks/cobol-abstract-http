@@ -263,7 +263,7 @@ jobs:
           set -euo pipefail
           cppcheck --enable=warning,portability --std=c89 --error-exitcode=1 \
             --inline-suppr --suppress=missingIncludeSystem --suppress=unusedFunction \
-            -UC_ABSTRACT_HTTP_IMPLEMENTATION \
+            -UC_ABSTRACT_HTTP_IMPLEMENTATION -U__STDC_VERSION__ -U_MSVC_LANG -U__cplusplus \
             -I include -I generated -I ../c-abstract-http/include \
             src/ffi tools/cah_tool_io.c
 

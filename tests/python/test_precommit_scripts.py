@@ -1092,7 +1092,20 @@ class TestUpdateReadmeShieldsScript(unittest.TestCase):
         )
         self.assertFalse(low.is_hundred_percent())
         blk_low = shields_mod.render_shields_block(low)
-        self.assertIn("-red)", blk_low)
+        self.assertIn("-red.svg)", blk_low)
+
+        blk_full = shields_mod.render_shields_block(full)
+        badge_lines = blk_full.splitlines()[1:-1]
+        self.assertEqual(len(badge_lines), 6)
+        for line in badge_lines:
+            self.assertTrue(line.startswith("[!["))
+            img_end = line.index("](") + 2
+            link_sep = line.index(")](", img_end)
+            badge_url = line[img_end:link_sep]
+            self.assertTrue(badge_url.endswith(".svg"))
+            self.assertNotIn("(", badge_url)
+            self.assertNotIn(")", badge_url)
+            self.assertNotIn("%2F", badge_url.upper())
 
         self.assertTrue(shields_mod.default_repo_root().is_dir())
         with tempfile.TemporaryDirectory() as tmp:
@@ -1500,6 +1513,40 @@ class TestCheckCDocsScript(unittest.TestCase):
             self.assertIn("Undocumented typedef: bad_td", err_txt)
             self.assertIn("Incomplete function doc (@brief/@return): bad_fn", err_txt)
             self.assertIn("Undocumented parameter 'undoc_arg' in bad_fn", err_txt)
+
+    def test_ffi_umbrella_is_host_platform_independent(self) -> None:
+        """Verify cah_ffi_umbrella.h and generated FFI avoid OS-specific backend drift."""
+        real_root = hooks_mod.default_repo_root()
+        umbrella = (real_root / "include" / "cah_ffi_umbrella.h").read_text(
+            encoding="utf-8"
+        )
+        self.assertNotIn('#include "c_abstract_http/c_abstract_http.h"', umbrella)
+        for header in (
+            "http_types.h",
+            "cmp_integration.h",
+            "event_loop.h",
+            "thread_pool.h",
+            "c_abstract_http_tls.h",
+            "coroutine.h",
+            "actor.h",
+            "process.h",
+            "transport.h",
+            "http_raw.h",
+            "http_ws.h",
+            "http_sse.h",
+        ):
+            self.assertIn(f'#include "c_abstract_http/{header}"', umbrella)
+
+        raw_cbl = (real_root / "generated" / "cobol_abstract_http_raw.cbl").read_text(
+            encoding="utf-8"
+        )
+        for host_specific_prog in (
+            "PROGRAM-ID. HTTP-APPLE-",
+            "PROGRAM-ID. HTTP-CURL-",
+            "PROGRAM-ID. HTTP-WINHTTP-",
+            "PROGRAM-ID. HTTP-WININET-",
+        ):
+            self.assertNotIn(host_specific_prog, raw_cbl)
 
 
 if __name__ == "__main__":  # pragma: no cover
